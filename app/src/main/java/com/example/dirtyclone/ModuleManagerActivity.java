@@ -58,6 +58,11 @@ public final class ModuleManagerActivity extends Activity {
         status.setTextSize(14);
         root.addView(status);
 
+        Button diagnosticsButton = new Button(this);
+        diagnosticsButton.setText("Device diagnostics");
+        diagnosticsButton.setOnClickListener(v -> showDeviceDiagnostics());
+        root.addView(diagnosticsButton);
+
         Button importButton = new Button(this);
         importButton.setText("Import module ZIP");
         importButton.setOnClickListener(v -> pickZip());
@@ -145,12 +150,12 @@ public final class ModuleManagerActivity extends Activity {
         }
         if (detected.length() == 0) detected.append("No known manager app detected");
         String kernelVersion = System.getProperty("os.version", "unknown");
-        status.setText("Mode: Stock catalog + optional provider detection\\n"
-                + "Kernel: " + kernelVersion + "\\n"
-                + "Optional manager apps: " + detected + "\\n"
+        status.setText("Mode: Stock catalog + optional provider detection\n"
+                + "Kernel: " + kernelVersion + "\n"
+                + "Optional manager apps: " + detected + "\n"
                 + "KernelSU-Next target: " + (kernelVersion.contains("5.15")
                     ? "5.15 kernel family detected; exact WildKernels build not verified"
-                    : "target kernel family not detected") + "\\n"
+                    : "target kernel family not detected") + "\n"
                 + "Manager-app detection does not prove that the KernelSU-Next kernel "
                 + "driver or root authorization is active. ZIPs remain staged only; "
                 + "installation scripts are not executed by DirtyClone.");
@@ -207,6 +212,25 @@ public final class ModuleManagerActivity extends Activity {
             list.addView(divider, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 1));
         }
+    }
+
+    private void showDeviceDiagnostics() {
+        boolean magisk = RuntimeHandoff.isInstalled(this, "com.topjohnwu.magisk");
+        boolean ksuNext = RuntimeHandoff.isKernelSuNextManagerInstalled(this);
+        boolean legacy = !ksuNext && RuntimeHandoff.isInstalled(
+                this, RuntimeHandoff.KERNELSU_LEGACY_PACKAGE);
+        String report = DeviceEnvironment.collect().report(magisk, ksuNext, legacy);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Device diagnostics")
+                .setMessage(report)
+                .setPositiveButton("OK", null)
+                .setNeutralButton("Share report", (dialog, which) -> {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_TEXT, report);
+                    startActivity(Intent.createChooser(send, "Share diagnostics"));
+                })
+                .show();
     }
 
     private void shareToManager(ModuleArchiveManager.ModuleInfo info) {
