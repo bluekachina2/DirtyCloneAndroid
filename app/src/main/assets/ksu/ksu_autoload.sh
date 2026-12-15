@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# ksu_autoload.sh — DirtyClone -> KernelSU late-load with SELinux fallbacks
+# ksu_autoload.sh — DirtyClone -> KernelSU late-load with SELinux + direct insmod fallbacks
 
 set -u
 LOG=/data/local/tmp/ksu_autoload.log
@@ -88,7 +88,7 @@ if [ "$SELINUX_OK" -ne 1 ]; then
   done
 fi
 
-# ---------- late-load ----------
+# ---------- late-load via ksud ----------
 log "--- ksud late-load (KMI=$KMI) ---"
 if [ "$SELINUX_OK" -eq 2 ]; then
   sh -c "echo 'u:r:init:s0' > /proc/self/attr/current 2>/dev/null; $KSud late-load --kmi $KMI 2>&1" | tee -a "$LOG"
@@ -98,8 +98,31 @@ fi
 RC=$?
 log "late-load rc=$RC"
 
-# Give the kernel module/daemon a moment to register before verifying
 sleep 2
+
+# Check if kernelsu module is live
+IS_LIVE=$(cat /proc/modules 2>/dev/null | grep -i kernelsu || true)
+if [ -n "$IS_LIVE" ]; then
+  log "KernelSU module is LIVE after ksud late-load"
+else
+  # ---------- Fallback: direct insmod / insmod -f ----------
+  log "WARN: kernelsu not in /proc/modules after late-load — trying direct insmod fallback"
+  dmesg 2>/dev/null | tail -30 | tee -a "$LOG"
+
+  log "--- Fallback: insmod $KO ---"
+  INSMOD_OUT=$(insmod "$KO" 2>&1)
+  INSMOD_RC=$?
+  log "insmod rc=$INSMOD_RC out=$INSMOD_OUT"
+
+  IS_LIVE=$(cat /proc/modules 2>/dev/null | grep -i kernelsu || true)
+  if [ -z "$IS_LIVE" ]; then
+    log "--- Fallback: insmod -f $KO ---"
+    INSMOD_F_OUT=$(insmod -f "$KO" 2>&1)
+    INSMOD_F_RC=$?
+    log "insmod -f rc=$INSMOD_F_RC out=$INSMOD_F_OUT"
+    dmesg 2>/dev/null | tail -30 | tee -a "$LOG"
+  fi
+fi
 
 # ---------- verify ----------
 log "--- verify ---"
