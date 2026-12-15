@@ -78,6 +78,8 @@ public final class DirtyCloneActivity extends Activity {
     }
 
     private String readKernelRelease() {
+        String v = System.getProperty("os.version");
+        if (v != null && !v.isEmpty()) return v;
         try (BufferedReader r = new BufferedReader(new FileReader("/proc/version"))) {
             String line = r.readLine();
             if (line == null) return "";
@@ -89,20 +91,19 @@ public final class DirtyCloneActivity extends Activity {
 
     private String detectKmi(String uname) {
         if (uname == null) return null;
-        if (uname.contains("5.15") && uname.contains("android13")) return "android13-5.15";
-        if (uname.contains("5.15") && uname.contains("android14")) return "android14-5.15";
-        if (uname.contains("6.1") && uname.contains("android14")) return "android14-6.1";
-        if (uname.contains("6.6") && uname.contains("android16")) return "android16-6.6";
-        if (uname.contains("6.6")) return "android15-6.6";
-        if (uname.contains("6.12") && uname.contains("android16")) return "android16-6.12";
-        if (uname.contains("6.12") && uname.contains("android17")) return "android17-6.12";
-        if (uname.contains("6.18") && uname.contains("android17")) return "android17-6.18";
+        String u = uname.toLowerCase();
+        if (u.contains("6.6")) return "android15-6.6";
+        if (u.contains("6.1")) return "android14-6.1";
+        if (u.contains("6.12")) return "android16-6.12";
+        if (u.contains("6.18")) return "android17-6.18";
+        if (u.contains("5.15")) return u.contains("android14") ? "android14-5.15" : "android13-5.15";
         return null;
     }
 
     private void preStageKsuModule() {
         try {
             String uname = readKernelRelease();
+            report("Pre-stage kernel: [" + uname + "]\n");
             String kmi = detectKmi(uname);
             if (kmi == null) {
                 report("Pre-stage: unsupported kernel " + uname + "\n");
