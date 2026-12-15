@@ -22,8 +22,44 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Create Maven mirror init script
+        run: |
+          cat << 'EOF' > init.gradle
+          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+          allprojects {
+              buildscript {
+                  repositories {
+                      all { repo ->
+                          if (repo instanceof MavenArtifactRepository) {
+                              def url = repo.url.toString()
+                              if (url.startsWith('https://repo.maven.apache.org/maven2') ||
+                                  url.startsWith('https://repo1.maven.org/maven2')) {
+                                  remove repo
+                              }
+                          }
+                      }
+                      maven { url mirrorUrl }
+                      google()
+                  }
+              }
+              repositories {
+                  all { repo ->
+                      if (repo instanceof MavenArtifactRepository) {
+                          def url = repo.url.toString()
+                          if (url.startsWith('https://repo.maven.apache.org/maven2') ||
+                              url.startsWith('https://repo1.maven.org/maven2')) {
+                              remove repo
+                          }
+                      }
+                  }
+                  maven { url mirrorUrl }
+                  google()
+              }
+          }
+          EOF
+
       - name: Build debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --init-script init.gradle --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
