@@ -26,32 +26,15 @@ jobs:
         run: |
           cat << 'EOF' > init.gradle
           def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
-          allprojects {
-              buildscript {
-                  repositories {
-                      all { repo ->
-                          if (repo instanceof MavenArtifactRepository) {
-                              def url = repo.url.toString()
-                              if (url.startsWith('https://repo.maven.apache.org/maven2') ||
-                                  url.startsWith('https://repo1.maven.org/maven2')) {
-                                  remove repo
-                              }
-                          }
-                      }
-                      maven { url mirrorUrl }
-                      google()
-                  }
+          settingsEvaluated { settings ->
+              settings.pluginManagement.repositories {
+                  clear()
+                  maven { url mirrorUrl }
+                  google()
+                  gradlePluginPortal()
               }
-              repositories {
-                  all { repo ->
-                      if (repo instanceof MavenArtifactRepository) {
-                          def url = repo.url.toString()
-                          if (url.startsWith('https://repo.maven.apache.org/maven2') ||
-                              url.startsWith('https://repo1.maven.org/maven2')) {
-                              remove repo
-                          }
-                      }
-                  }
+              settings.dependencyResolutionManagement.repositories {
+                  clear()
                   maven { url mirrorUrl }
                   google()
               }
