@@ -98,12 +98,15 @@ fi
 RC=$?
 log "late-load rc=$RC"
 
+# Give the kernel module/daemon a moment to register before verifying
+sleep 2
+
 # ---------- verify ----------
 log "--- verify ---"
 cat /proc/modules 2>/dev/null | grep -i kernelsu | tee -a "$LOG"
 "$KSud" debug info 2>&1 | tee -a "$LOG"
 log "su check:"
-/system/bin/su -c id 2>&1 | tee -a "$LOG" || true
+"$KSud" debug su -c id 2>&1 | tee -a "$LOG" || true
 
 log "=== KSU autoload end ==="
 exit 0
