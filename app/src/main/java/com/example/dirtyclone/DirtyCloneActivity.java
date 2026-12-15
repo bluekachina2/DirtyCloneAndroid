@@ -21,7 +21,6 @@ import com.dirty.clone.Native;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.InputStream;
@@ -30,9 +29,6 @@ import java.io.OutputStream;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 
-/**
- * DirtyClone (CVE-2026-43503) + Automated KernelSU-Next late-load integration.
- */
 public final class DirtyCloneActivity extends Activity {
     private static final String STATE_OUTPUT = "dirtyclone.output";
     private static final String STATE_START_ENABLED = "dirtyclone.startEnabled";
@@ -85,7 +81,6 @@ public final class DirtyCloneActivity extends Activity {
         try (BufferedReader r = new BufferedReader(new FileReader("/proc/version"))) {
             String line = r.readLine();
             if (line == null) return "";
-            // Example: Linux version 5.15.123-android13-8-00064-g3d336... (clang...)
             String[] parts = line.split("\\s+");
             if (parts.length >= 3) return parts[2];
         } catch (Throwable ignored) {}
@@ -97,8 +92,10 @@ public final class DirtyCloneActivity extends Activity {
         if (uname.contains("5.15") && uname.contains("android13")) return "android13-5.15";
         if (uname.contains("5.15") && uname.contains("android14")) return "android14-5.15";
         if (uname.contains("6.1") && uname.contains("android14")) return "android14-6.1";
-        if (uname.contains("6.6") && uname.contains("android15")) return "android15-6.6";
+        if (uname.contains("6.6") && uname.contains("android16")) return "android16-6.6";
+        if (uname.contains("6.6")) return "android15-6.6";
         if (uname.contains("6.12") && uname.contains("android16")) return "android16-6.12";
+        if (uname.contains("6.12") && uname.contains("android17")) return "android17-6.12";
         if (uname.contains("6.18") && uname.contains("android17")) return "android17-6.18";
         return null;
     }
