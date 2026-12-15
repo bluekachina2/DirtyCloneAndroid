@@ -43,12 +43,6 @@ public final class ModuleArchiveProvider extends ContentProvider {
 
     private File resolve(Uri uri) {
         if (getContext() == null || uri == null
-                || !"modules".equals(uri.getAuthority().substring(
-                        Math.min(uri.getAuthority().length(), 0)))) {
-            // Authority is checked explicitly below; the odd-looking separate
-            // comparison avoids accepting arbitrary provider paths.
-        }
-        if (getContext() == null || uri == null
                 || !(getContext().getPackageName() + ".modules").equals(uri.getAuthority())) {
             return null;
         }
