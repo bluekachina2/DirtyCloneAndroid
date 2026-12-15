@@ -122,7 +122,7 @@ public final class ModuleManagerActivity extends Activity {
                 (magisk ? "Magisk " : "") +
                 (kernelsu ? "KernelSU " : "") +
                 ((!magisk && !kernelsu) ? "none" : "") +
-                "\nImport stores and validates ZIPs. Tap Share to send a ZIP to your root manager; complete installation there.");
+                "\nImport stores and validates ZIPs. Export a ZIP, then install it from the Modules screen in your root manager.");
         if (items.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("\nNo modules imported yet.");
