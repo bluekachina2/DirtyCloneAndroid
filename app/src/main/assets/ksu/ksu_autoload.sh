@@ -21,8 +21,10 @@ case "$UNAME" in
   *5.15*android13*) KMI="android13-5.15" ;;
   *5.15*android14*) KMI="android14-5.15" ;;
   *6.1*android14*)  KMI="android14-6.1" ;;
-  *6.6*android15*)  KMI="android15-6.6" ;;
+  *6.6*android16*)  KMI="android16-6.6" ;;
+  *6.6*)            KMI="android15-6.6" ;;
   *6.12*android16*) KMI="android16-6.12" ;;
+  *6.12*android17*) KMI="android17-6.12" ;;
   *6.18*android17*) KMI="android17-6.18" ;;
   *) log "FATAL: unsupported kernel: $UNAME"; exit 10 ;;
 esac
