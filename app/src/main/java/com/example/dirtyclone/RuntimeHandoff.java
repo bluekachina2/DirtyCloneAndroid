@@ -11,6 +11,21 @@ import java.io.File;
 public final class RuntimeHandoff {
     private RuntimeHandoff() {}
 
+    /** KernelSU-Next's current manager application ID. */
+    public static final String KERNELSU_NEXT_PACKAGE = "com.rifsxd.ksunext";
+
+    /** Older KernelSU manager package ID, retained as an optional fallback. */
+    public static final String KERNELSU_LEGACY_PACKAGE = "me.weishu.kernelsu";
+
+    public static boolean isKernelSuNextManagerInstalled(Context context) {
+        return isInstalled(context, KERNELSU_NEXT_PACKAGE);
+    }
+
+    public static boolean isKernelSuManagerInstalled(Context context) {
+        return isKernelSuNextManagerInstalled(context)
+                || isInstalled(context, KERNELSU_LEGACY_PACKAGE);
+    }
+
     public static boolean isInstalled(Context context, String packageName) {
         try {
             context.getPackageManager().getPackageInfo(packageName, 0);
