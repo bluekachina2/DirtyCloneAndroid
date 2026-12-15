@@ -20,9 +20,13 @@ import com.dirty.clone.Native;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 
@@ -77,6 +81,53 @@ public final class DirtyCloneActivity extends Activity {
         }
     }
 
+    private String readKernelRelease() {
+        try (BufferedReader r = new BufferedReader(new FileReader("/proc/version"))) {
+            String line = r.readLine();
+            if (line == null) return "";
+            // Example: Linux version 5.15.123-android13-8-00064-g3d336... (clang...)
+            String[] parts = line.split("\\s+");
+            if (parts.length >= 3) return parts[2];
+        } catch (Throwable ignored) {}
+        return "";
+    }
+
+    private String detectKmi(String uname) {
+        if (uname == null) return null;
+        if (uname.contains("5.15") && uname.contains("android13")) return "android13-5.15";
+        if (uname.contains("5.15") && uname.contains("android14")) return "android14-5.15";
+        if (uname.contains("6.1") && uname.contains("android14")) return "android14-6.1";
+        if (uname.contains("6.6") && uname.contains("android15")) return "android15-6.6";
+        if (uname.contains("6.12") && uname.contains("android16")) return "android16-6.12";
+        if (uname.contains("6.18") && uname.contains("android17")) return "android17-6.18";
+        return null;
+    }
+
+    private void preStageKsuModule() {
+        try {
+            String uname = readKernelRelease();
+            String kmi = detectKmi(uname);
+            if (kmi == null) {
+                report("Pre-stage: unsupported kernel " + uname + "\n");
+                return;
+            }
+            String assetName = "ksu/aarch64_" + kmi + "_kernelsu.ko";
+            File sdDir = new File("/sdcard/Download/shark");
+            if (!sdDir.exists()) sdDir.mkdirs();
+            File dst = new File(sdDir, "kernelsu.ko");
+            try (InputStream in = getAssets().open(assetName);
+                 OutputStream out = new FileOutputStream(dst)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+            }
+            report("Pre-staged " + kmi + " -> " + dst.getAbsolutePath()
+                    + " (" + dst.length() + " bytes)\n");
+        } catch (Throwable t) {
+            report("Pre-stage failed: " + t + "\n");
+        }
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
 
@@ -110,7 +161,6 @@ public final class DirtyCloneActivity extends Activity {
         restoreButton.setOnClickListener(v -> restore());
         row.addView(restoreButton);
 
-        // Manual AutoRoot button for Magisk-rooted testing (Phase A)
         autoRootButton = new Button(this);
         autoRootButton.setText("AutoRoot");
         autoRootButton.setOnClickListener(v -> runAutoRoot(false));
@@ -138,6 +188,8 @@ public final class DirtyCloneActivity extends Activity {
         } else {
             report("Ready.\n");
         }
+
+        preStageKsuModule();
 
         if (getIntent() != null && getIntent().getBooleanExtra("autorun", false)) {
             getIntent().removeExtra("autorun");
@@ -361,7 +413,6 @@ public final class DirtyCloneActivity extends Activity {
                 }
             });
 
-            // Auto-trigger KernelSU-Next late-load if DirtyClone succeeded
             if (ok) {
                 runAutoRoot(true);
             }
