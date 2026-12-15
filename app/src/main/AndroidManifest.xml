@@ -10,6 +10,7 @@
     <queries>
         <package android:name="com.topjohnwu.magisk" />
         <package android:name="me.weishu.kernelsu" />
+        <package android:name="com.rifsxd.ksunext" />
     </queries>
 
     <application
