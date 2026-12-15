@@ -20,6 +20,8 @@ import java.util.List;
  */
 public final class ModuleManagerActivity extends Activity {
     private static final int PICK_ZIP = 41;
+    private static final int SAVE_ZIP = 42;
+    private String pendingExportId;
     private final java.util.Map<String, ModuleArchiveManager.ModuleInfo> modules =
             new java.util.LinkedHashMap<>();
     private LinearLayout list;
@@ -78,17 +80,35 @@ public final class ModuleManagerActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != PICK_ZIP || resultCode != RESULT_OK || data == null
-                || data.getData() == null) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        try (InputStream in = getContentResolver().openInputStream(uri)) {
-            ModuleArchiveManager.ModuleInfo info =
-                    archives.importArchive(in, -1L);
-            Toast.makeText(this, "Imported " + info.name, Toast.LENGTH_SHORT).show();
-            refresh();
-        } catch (Exception e) {
-            Toast.makeText(this, "Import failed: " + e.getMessage(),
-                    Toast.LENGTH_LONG).show();
+        if (requestCode == PICK_ZIP) {
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IllegalStateException("Unable to read selected file");
+                ModuleArchiveManager.ModuleInfo info =
+                        archives.importArchive(in, -1L);
+                Toast.makeText(this, "Imported " + info.name, Toast.LENGTH_SHORT).show();
+                refresh();
+            } catch (Exception e) {
+                Toast.makeText(this, "Import failed: " + e.getMessage(),
+                        Toast.LENGTH_LONG).show();
+            }
+        } else if (requestCode == SAVE_ZIP) {
+            try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
+                if (out == null) throw new IllegalStateException("Unable to write destination");
+                ModuleArchiveManager.ModuleInfo info = modules.get(pendingExportId);
+                if (info == null) throw new IllegalStateException("Module no longer exists");
+                try (java.io.InputStream in = new java.io.FileInputStream(info.archive)) {
+                    byte[] buffer = new byte[8192];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                }
+                status.setText("ZIP exported. Open Magisk / KernelSU, go to Modules, then choose Install from storage and select the exported ZIP.");
+            } catch (Exception e) {
+                status.setText("Export failed: " + e.getMessage());
+            } finally {
+                pendingExportId = null;
+            }
         }
     }
 
@@ -129,8 +149,8 @@ public final class ModuleManagerActivity extends Activity {
             actions.addView(inspect);
 
             Button share = new Button(this);
-            share.setText("Share ZIP");
-            share.setOnClickListener(v -> RuntimeHandoff.share(this, info.archive));
+            share.setText("Export ZIP for root manager");
+            share.setOnClickListener(v -> saveZip(info));
             actions.addView(share);
 
             Button remove = new Button(this);
@@ -151,6 +171,15 @@ public final class ModuleManagerActivity extends Activity {
             list.addView(divider, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 1));
         }
+    }
+
+    private void saveZip(ModuleArchiveManager.ModuleInfo info) {
+        pendingExportId = info.id;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_TITLE, info.id + ".zip");
+        startActivityForResult(intent, SAVE_ZIP);
     }
 
     private void showReport(ModuleArchiveManager.ModuleInfo info) {
