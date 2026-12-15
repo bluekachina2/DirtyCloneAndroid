@@ -280,20 +280,17 @@ public final class DirtyCloneActivity extends Activity {
         report("\n--- Starting AutoRoot (KSU-Next late-load) ---\n");
         new Thread(() -> {
             try {
-                AutoRoot.Result res = AutoRoot.INSTANCE.run(
+                AutoRoot.Result res = AutoRoot.run(
                         getApplicationContext(),
-                        line -> {
-                            report(line + "\n");
-                            return kotlin.Unit.INSTANCE;
-                        },
+                        line -> report(line + "\n"),
                         preExploitDone
                 );
                 report("\n=== AutoRoot Summary ===\n"
-                        + "Phase: " + res.getPhase() + "\n"
-                        + "KMI: " + res.getKmi() + "\n"
-                        + "SELinux path: " + res.getSelinuxPath() + "\n"
-                        + "late-load rc: " + res.getLateLoadRc() + "\n"
-                        + "Success: " + res.getSuccess() + "\n");
+                        + "Phase: " + res.phase + "\n"
+                        + "KMI: " + res.kmi + "\n"
+                        + "SELinux path: " + res.selinuxPath + "\n"
+                        + "late-load rc: " + res.lateLoadRc + "\n"
+                        + "Success: " + res.success + "\n");
             } catch (Throwable t) {
                 report("AutoRoot ERROR: " + t + "\n");
                 Log.e("DirtyClone", "AutoRoot failed", t);
