@@ -30,6 +30,12 @@ public final class ModuleManagerActivity extends Activity {
     private LinearLayout list;
     private TextView status;
     private ModuleArchiveManager archives;
+    private TextView shizukuStatus;
+    private static final int SHIZUKU_REQUEST_CODE = 7314;
+    private final rikka.shizuku.Shizuku.OnBinderReceivedListener binderReceived = this::refreshShizukuStatus;
+    private final rikka.shizuku.Shizuku.OnBinderDeadListener binderDead = this::refreshShizukuStatus;
+    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener permissionResult =
+            (requestCode, grantResult) -> { if (requestCode == SHIZUKU_REQUEST_CODE) refreshShizukuStatus(); };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -57,6 +63,26 @@ public final class ModuleManagerActivity extends Activity {
         status = new TextView(this);
         status.setTextSize(14);
         root.addView(status);
+
+        TextView shizukuTitle = new TextView(this);
+        shizukuTitle.setText("\nOptional Shizuku access");
+        shizukuTitle.setTextSize(18);
+        root.addView(shizukuTitle);
+        shizukuStatus = new TextView(this);
+        shizukuStatus.setTextSize(13);
+        root.addView(shizukuStatus);
+        Button shizukuRefresh = new Button(this);
+        shizukuRefresh.setText("Refresh Shizuku status");
+        shizukuRefresh.setOnClickListener(v -> refreshShizukuStatus());
+        root.addView(shizukuRefresh);
+        Button shizukuPermission = new Button(this);
+        shizukuPermission.setText("Authorize DirtyClone in Shizuku");
+        shizukuPermission.setOnClickListener(v -> requestShizukuPermission());
+        root.addView(shizukuPermission);
+        Button shizukuOpen = new Button(this);
+        shizukuOpen.setText("Open Shizuku app");
+        shizukuOpen.setOnClickListener(v -> openShizukuApp());
+        root.addView(shizukuOpen);
 
         Button diagnosticsButton = new Button(this);
         diagnosticsButton.setText("Device diagnostics");
@@ -88,6 +114,74 @@ public final class ModuleManagerActivity extends Activity {
         } catch (Exception e) {
             status.setText("Module catalog unavailable: " + e.getMessage());
         }
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        rikka.shizuku.Shizuku.addBinderReceivedListenerSticky(binderReceived);
+        rikka.shizuku.Shizuku.addBinderDeadListener(binderDead);
+        rikka.shizuku.Shizuku.addRequestPermissionResultListener(permissionResult);
+        refreshShizukuStatus();
+    }
+
+    @Override protected void onStop() {
+        rikka.shizuku.Shizuku.removeBinderReceivedListener(binderReceived);
+        rikka.shizuku.Shizuku.removeBinderDeadListener(binderDead);
+        rikka.shizuku.Shizuku.removeRequestPermissionResultListener(permissionResult);
+        super.onStop();
+    }
+
+    private void requestShizukuPermission() {
+        try {
+            if (!rikka.shizuku.Shizuku.pingBinder()) {
+                Toast.makeText(this, "Start Shizuku first, then retry.", Toast.LENGTH_LONG).show();
+                refreshShizukuStatus();
+                return;
+            }
+            if (rikka.shizuku.Shizuku.checkSelfPermission()
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                refreshShizukuStatus();
+                return;
+            }
+            rikka.shizuku.Shizuku.requestPermission(SHIZUKU_REQUEST_CODE);
+        } catch (rikka.shizuku.Shizuku.ShizukuNotInstalledException
+                | rikka.shizuku.Shizuku.RemoteException e) {
+            Toast.makeText(this, "Shizuku unavailable: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void refreshShizukuStatus() {
+        if (shizukuStatus == null) return;
+        boolean installed = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api") != null;
+        boolean binder = false;
+        boolean granted = false;
+        int uid = -1;
+        try {
+            binder = rikka.shizuku.Shizuku.pingBinder();
+            if (binder) {
+                granted = rikka.shizuku.Shizuku.checkSelfPermission()
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                uid = rikka.shizuku.Shizuku.getUid();
+            }
+        } catch (rikka.shizuku.Shizuku.ShizukuNotInstalledException
+                | rikka.shizuku.Shizuku.RemoteException ignored) { }
+        String state = !installed ? "Shizuku app: not detected"
+                : !binder ? "Shizuku app: installed • service not running"
+                : granted ? "Shizuku: connected • DirtyClone authorized"
+                : "Shizuku: connected • authorization required";
+        shizukuStatus.setText(state + "\nService UID: "
+                + (uid < 0 ? "unavailable" : uid)
+                + "\nShell/delegated access only; this is not root. On stock Android, start "
+                + "Shizuku using Wireless debugging in its companion app, then authorize DirtyClone.");
+    }
+
+    private void openShizukuApp() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+        if (launch == null) {
+            new android.app.AlertDialog.Builder(this).setTitle("Shizuku not installed")
+                    .setMessage("Install the official Shizuku companion app, start its service, then return here.")
+                    .setPositiveButton("OK", null).show();
+        } else startActivity(launch);
     }
 
     private void pickZip() {
