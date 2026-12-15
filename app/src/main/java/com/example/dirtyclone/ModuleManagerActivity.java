@@ -131,19 +131,29 @@ public final class ModuleManagerActivity extends Activity {
         modules.clear();
         List<ModuleArchiveManager.ModuleInfo> items = archives.listModules();
         boolean magisk = RuntimeHandoff.isInstalled(this, "com.topjohnwu.magisk");
-        boolean kernelsu = RuntimeHandoff.isInstalled(this, "me.weishu.kernelsu");
+        boolean kernelsuNext = RuntimeHandoff.isKernelSuNextManagerInstalled(this);
+        boolean kernelsuLegacy = !kernelsuNext
+                && RuntimeHandoff.isInstalled(this, RuntimeHandoff.KERNELSU_LEGACY_PACKAGE);
         StringBuilder detected = new StringBuilder();
-        if (magisk) detected.append("Magisk app detected");
-        if (kernelsu) {
+        if (magisk) detected.append("Magisk manager app detected");
+        if (kernelsuNext) {
             if (detected.length() > 0) detected.append("; ");
-            detected.append("KernelSU app detected");
+            detected.append("KernelSU-Next manager app detected");
+        } else if (kernelsuLegacy) {
+            if (detected.length() > 0) detected.append("; ");
+            detected.append("legacy KernelSU manager app detected");
         }
         if (detected.length() == 0) detected.append("No known manager app detected");
-        status.setText("Mode: Stock / no built-in root backend active\n"
-                + "Optional external handoff: " + detected + "\n"
-                + "External integration is optional. Use Share to choose an installed "
-                + "compatible manager, or Export to save the ZIP yourself. App detection "
-                + "does not confirm that root access is available.");
+        String kernelVersion = System.getProperty("os.version", "unknown");
+        status.setText("Mode: Stock catalog + optional provider detection\\n"
+                + "Kernel: " + kernelVersion + "\\n"
+                + "Optional manager apps: " + detected + "\\n"
+                + "KernelSU-Next target: " + (kernelVersion.contains("5.15")
+                    ? "5.15 kernel family detected; exact WildKernels build not verified"
+                    : "target kernel family not detected") + "\\n"
+                + "Manager-app detection does not prove that the KernelSU-Next kernel "
+                + "driver or root authorization is active. ZIPs remain staged only; "
+                + "installation scripts are not executed by DirtyClone.");
         if (items.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("\nNo modules imported yet.");
