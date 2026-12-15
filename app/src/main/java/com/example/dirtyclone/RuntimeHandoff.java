@@ -29,6 +29,6 @@ public final class RuntimeHandoff {
         send.putExtra(Intent.EXTRA_STREAM, uri);
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         context.startActivity(Intent.createChooser(send,
-                "Send module ZIP to Magisk / KernelSU"));
+                "Choose an optional root manager"));
     }
 }
