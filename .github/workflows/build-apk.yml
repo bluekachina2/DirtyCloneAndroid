@@ -41,6 +41,19 @@ jobs:
           }
           EOF
 
+      - name: Build relay payload (dc_payload_core.bin)
+        run: |
+          set -e
+          NDK_VERSION="28.2.13676358"
+          NDK_DIR="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+          if [ ! -d "$NDK_DIR" ]; then
+            echo "Installing NDK $NDK_VERSION..."
+            yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+          fi
+          export ANDROID_NDK_HOME="$NDK_DIR"
+          chmod +x tools/build_payload.sh
+          ./tools/build_payload.sh
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --init-script init.gradle --no-daemon
 
