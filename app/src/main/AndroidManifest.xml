@@ -21,8 +21,7 @@
         android:theme="@style/Theme.DirtyClone">
 
         <activity
-            android:name=".DirtyCloneActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
+            android:name=".ModuleManagerActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -31,20 +30,9 @@
         </activity>
 
         <activity
-            android:name=".ModuleManagerActivity"
+            android:name=".DirtyCloneActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
             android:exported="false" />
-
-        <activity-alias
-            android:name=".ModuleManagerLauncher"
-            android:targetActivity=".ModuleManagerActivity"
-            android:exported="true"
-            android:label="DirtyClone Module Manager"
-            android:icon="@mipmap/ic_launcher">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
 
         <provider
             android:name=".ModuleArchiveProvider"
