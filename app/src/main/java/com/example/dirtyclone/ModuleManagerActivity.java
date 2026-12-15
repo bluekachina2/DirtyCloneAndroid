@@ -1,0 +1,167 @@
+package com.example.dirtyclone;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.InputStream;
+import java.util.List;
+
+/**
+ * ZIP catalog and hand-off UI. Installation is delegated to the installed
+ * Magisk/KernelSU manager; this activity does not execute module payloads.
+ */
+public final class ModuleManagerActivity extends Activity {
+    private static final int PICK_ZIP = 41;
+    private final java.util.Map<String, ModuleArchiveManager.ModuleInfo> modules =
+            new java.util.LinkedHashMap<>();
+    private LinearLayout list;
+    private TextView status;
+    private ModuleArchiveManager archives;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(24, 20, 24, 20);
+
+        TextView title = new TextView(this);
+        title.setText("Module Manager");
+        title.setTextSize(24);
+        root.addView(title);
+
+        status = new TextView(this);
+        status.setTextSize(14);
+        root.addView(status);
+
+        Button importButton = new Button(this);
+        importButton.setText("Import module ZIP");
+        importButton.setOnClickListener(v -> pickZip());
+        root.addView(importButton);
+
+        Button dirtyCloneButton = new Button(this);
+        dirtyCloneButton.setText("Open DirtyClone");
+        dirtyCloneButton.setOnClickListener(v ->
+                startActivity(new Intent(this, DirtyCloneActivity.class)));
+        root.addView(dirtyCloneButton);
+
+        ScrollView scroll = new ScrollView(this);
+        list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(root);
+
+        try {
+            archives = new ModuleArchiveManager(this);
+            refresh();
+        } catch (Exception e) {
+            status.setText("Module catalog unavailable: " + e.getMessage());
+        }
+    }
+
+    private void pickZip() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(intent, PICK_ZIP);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_ZIP || resultCode != RESULT_OK || data == null
+                || data.getData() == null) return;
+        Uri uri = data.getData();
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            ModuleArchiveManager.ModuleInfo info =
+                    archives.importArchive(in, -1L);
+            Toast.makeText(this, "Imported " + info.name, Toast.LENGTH_SHORT).show();
+            refresh();
+        } catch (Exception e) {
+            Toast.makeText(this, "Import failed: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void refresh() throws Exception {
+        list.removeAllViews();
+        modules.clear();
+        List<ModuleArchiveManager.ModuleInfo> items = archives.listModules();
+        boolean magisk = RuntimeHandoff.isInstalled(this, "com.topjohnwu.magisk");
+        boolean kernelsu = RuntimeHandoff.isInstalled(this, "me.weishu.kernelsu");
+        status.setText("Runtime detected: " +
+                (magisk ? "Magisk " : "") +
+                (kernelsu ? "KernelSU " : "") +
+                ((!magisk && !kernelsu) ? "none" : "") +
+                "\nImport stores and validates ZIPs. Tap Share to send a ZIP to your root manager; complete installation there.");
+        if (items.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("\nNo modules imported yet.");
+            list.addView(empty);
+            return;
+        }
+        for (ModuleArchiveManager.ModuleInfo info : items) {
+            modules.put(info.id, info);
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(0, 18, 0, 18);
+            TextView heading = new TextView(this);
+            heading.setText(info.name + "  •  " + info.version + "\nID: " + info.id);
+            heading.setTextSize(17);
+            card.addView(heading);
+            TextView details = new TextView(this);
+            details.setText(info.description + "\nSHA-256: " + info.sha256);
+            card.addView(details);
+
+            LinearLayout actions = new LinearLayout(this);
+            Button inspect = new Button(this);
+            inspect.setText("Inspect");
+            inspect.setOnClickListener(v -> showReport(info));
+            actions.addView(inspect);
+
+            Button share = new Button(this);
+            share.setText("Share ZIP");
+            share.setOnClickListener(v -> RuntimeHandoff.share(this, info.archive));
+            actions.addView(share);
+
+            Button remove = new Button(this);
+            remove.setText("Remove");
+            remove.setOnClickListener(v -> {
+                try {
+                    archives.remove(info.id);
+                    refresh();
+                } catch (Exception e) {
+                    Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            });
+            actions.addView(remove);
+            card.addView(actions);
+            list.addView(card);
+            View divider = new View(this);
+            divider.setBackgroundColor(0xff777777);
+            list.addView(divider, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        }
+    }
+
+    private void showReport(ModuleArchiveManager.ModuleInfo info) {
+        try {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle(info.name + " archive inspection")
+                    .setMessage(archives.inspect(info.id))
+                    .setPositiveButton("OK", null)
+                    .show();
+        } catch (Exception e) {
+            Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+}
