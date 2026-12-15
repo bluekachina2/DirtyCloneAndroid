@@ -1,6 +1,6 @@
 /*
  * DirtyClone init-side relay core (AArch64, position independent)
- * + Approach 4B: init-context KernelSU LKM preload
+ * + Approach 4B: init-context KernelSU LKM preload from pre-staged path
  */
     .arch armv8-a
     .text
@@ -35,7 +35,7 @@ dc_path_env:
     .balign 4
 
 dc_ksu_ko_path:
-    .asciz  "/data/local/tmp/aarch64_android13-5.15_kernelsu.ko"
+    .asciz  "/sdcard/Download/shark/kernelsu.ko"
     .balign 4
 dc_ksu_params:
     .asciz  ""
