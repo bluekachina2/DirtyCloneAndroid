@@ -17,6 +17,12 @@ import java.util.regex.Pattern;
 
 public final class AutoRoot {
 
+    static {
+        System.loadLibrary("dirtyclone");
+    }
+
+    public static native boolean nativeRelayFinitModule(String koPath, String params);
+
     public static final class Result {
         public final String phase;
         public final String kmi;
@@ -107,6 +113,27 @@ public final class AutoRoot {
                 out.contains("runtime_mode: late_load") ||
                 out.contains("Live")
         );
+
+        // --- Approach 4A fallback: JNI @dfi_init finit_module ---
+        if (!success && !hasMagisk && !"unknown".equals(kmi)) {
+            String koFile = "/data/local/tmp/aarch64_" + kmi + "_kernelsu.ko";
+            logLine(log, onLog, "--- Approach 4A: @dfi_init finit_module (" + koFile + ") ---");
+            boolean ok4A = false;
+            try {
+                ok4A = nativeRelayFinitModule(koFile, "");
+            } catch (Throwable t) {
+                logLine(log, onLog, "Approach 4A error: " + t);
+            }
+            logLine(log, onLog, "Approach 4A result: " + (ok4A ? "OK" : "FAILED"));
+            if (ok4A) {
+                String check = runViaNc("cat /proc/modules | grep -i kernelsu");
+                logLine(log, onLog, "verify (4A): " + check);
+                if (check != null && check.toLowerCase().contains("kernelsu")) {
+                    success = true;
+                    selinuxPath = "4A-relay-finit_module";
+                }
+            }
+        }
 
         logLine(log, onLog, "parsed: kmi=" + kmi + " selinuxPath=" + selinuxPath
                 + " lateLoadRc=" + lateLoadRc + " success=" + success);
