@@ -15,8 +15,11 @@ import java.io.InputStream;
 import java.util.List;
 
 /**
- * ZIP catalog and hand-off UI. Installation is delegated to the installed
- * Magisk/KernelSU manager; this activity does not execute module payloads.
+ * Integrated DirtyClone root-manager interface.
+ *
+ * Stock mode is fully usable for archive catalog and inspection. External
+ * root-manager handoff is optional and user-initiated; no module scripts are
+ * executed by this app.
  */
 public final class ModuleManagerActivity extends Activity {
     private static final int PICK_ZIP = 41;
@@ -35,9 +38,21 @@ public final class ModuleManagerActivity extends Activity {
         root.setPadding(24, 20, 24, 20);
 
         TextView title = new TextView(this);
-        title.setText("Module Manager");
+        title.setText("DirtyClone Root Manager");
         title.setTextSize(24);
         root.addView(title);
+
+        TextView mode = new TextView(this);
+        mode.setText("Built-in manager • Stock / non-rooted mode");
+        mode.setTextSize(15);
+        root.addView(mode);
+
+        TextView explanation = new TextView(this);
+        explanation.setText("The manager and module catalog run inside DirtyClone. "
+                + "On a stock phone, you can import, validate and inspect module ZIPs. "
+                + "System-level installation requires a compatible root backend.");
+        explanation.setTextSize(13);
+        root.addView(explanation);
 
         status = new TextView(this);
         status.setTextSize(14);
@@ -85,8 +100,7 @@ public final class ModuleManagerActivity extends Activity {
         if (requestCode == PICK_ZIP) {
             try (InputStream in = getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IllegalStateException("Unable to read selected file");
-                ModuleArchiveManager.ModuleInfo info =
-                        archives.importArchive(in, -1L);
+                ModuleArchiveManager.ModuleInfo info = archives.importArchive(in, -1L);
                 Toast.makeText(this, "Imported " + info.name, Toast.LENGTH_SHORT).show();
                 refresh();
             } catch (Exception e) {
@@ -103,7 +117,7 @@ public final class ModuleManagerActivity extends Activity {
                     int n;
                     while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
                 }
-                status.setText("ZIP exported. Open Magisk / KernelSU, go to Modules, then choose Install from storage and select the exported ZIP.");
+                status.setText("ZIP exported. You can now select it in any compatible root manager.");
             } catch (Exception e) {
                 status.setText("Export failed: " + e.getMessage());
             } finally {
@@ -118,11 +132,18 @@ public final class ModuleManagerActivity extends Activity {
         List<ModuleArchiveManager.ModuleInfo> items = archives.listModules();
         boolean magisk = RuntimeHandoff.isInstalled(this, "com.topjohnwu.magisk");
         boolean kernelsu = RuntimeHandoff.isInstalled(this, "me.weishu.kernelsu");
-        status.setText("Runtime detected: " +
-                (magisk ? "Magisk " : "") +
-                (kernelsu ? "KernelSU " : "") +
-                ((!magisk && !kernelsu) ? "none" : "") +
-                "\nImport stores and validates ZIPs. Export a ZIP, then install it from the Modules screen in your root manager.");
+        StringBuilder detected = new StringBuilder();
+        if (magisk) detected.append("Magisk app detected");
+        if (kernelsu) {
+            if (detected.length() > 0) detected.append("; ");
+            detected.append("KernelSU app detected");
+        }
+        if (detected.length() == 0) detected.append("No known manager app detected");
+        status.setText("Mode: Stock / no built-in root backend active\n"
+                + "Optional external handoff: " + detected + "\n"
+                + "External integration is optional. Use Share to choose an installed "
+                + "compatible manager, or Export to save the ZIP yourself. App detection "
+                + "does not confirm that root access is available.");
         if (items.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("\nNo modules imported yet.");
@@ -149,9 +170,14 @@ public final class ModuleManagerActivity extends Activity {
             actions.addView(inspect);
 
             Button share = new Button(this);
-            share.setText("Export ZIP for root manager");
-            share.setOnClickListener(v -> saveZip(info));
+            share.setText("Share to manager…");
+            share.setOnClickListener(v -> shareToManager(info));
             actions.addView(share);
+
+            Button export = new Button(this);
+            export.setText("Export ZIP");
+            export.setOnClickListener(v -> saveZip(info));
+            actions.addView(export);
 
             Button remove = new Button(this);
             remove.setText("Remove");
@@ -170,6 +196,15 @@ public final class ModuleManagerActivity extends Activity {
             divider.setBackgroundColor(0xff777777);
             list.addView(divider, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        }
+    }
+
+    private void shareToManager(ModuleArchiveManager.ModuleInfo info) {
+        try {
+            RuntimeHandoff.share(this, info.archive);
+        } catch (Exception e) {
+            Toast.makeText(this, "Unable to open share chooser: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show();
         }
     }
 
