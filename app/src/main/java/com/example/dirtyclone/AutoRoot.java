@@ -45,9 +45,13 @@ public final class AutoRoot {
     private static final String[][] ASSETS = new String[][] {
             {"ksu/ksud", "ksud"},
             {"ksu/magiskpolicy", "magiskpolicy"},
+            {"ksu/ksu_autoload.sh", "ksu_autoload.sh"},
             {"ksu/aarch64_android13-5.15_kernelsu.ko", "aarch64_android13-5.15_kernelsu.ko"},
             {"ksu/aarch64_android14-5.15_kernelsu.ko", "aarch64_android14-5.15_kernelsu.ko"},
-            {"ksu/ksu_autoload.sh", "ksu_autoload.sh"}
+            {"ksu/aarch64_android14-6.1_kernelsu.ko", "aarch64_android14-6.1_kernelsu.ko"},
+            {"ksu/aarch64_android15-6.6_kernelsu.ko", "aarch64_android15-6.6_kernelsu.ko"},
+            {"ksu/aarch64_android16-6.12_kernelsu.ko", "aarch64_android16-6.12_kernelsu.ko"},
+            {"ksu/aarch64_android17-6.18_kernelsu.ko", "aarch64_android17-6.18_kernelsu.ko"}
     };
 
     private AutoRoot() {}
@@ -61,10 +65,8 @@ public final class AutoRoot {
         String phase = hasMagisk ? "magisk" : "dirtyclone";
         logLine(log, onLog, "phase=" + phase + " (magiskRooted=" + hasMagisk + ")");
 
-        // 1. Extract assets
         List<Map.Entry<File, String>> extracted = extractAssets(context, log, onLog);
 
-        // 2. Run script in appropriate shell
         String out;
         if (hasMagisk) {
             pushViaSu(extracted, log, onLog);
@@ -78,9 +80,8 @@ public final class AutoRoot {
         logLine(log, onLog, "--- script output ---");
         logLine(log, onLog, out == null ? "<no output>" : out);
 
-        // 3. Parse result
         String kmi = "unknown";
-        Matcher mKmi = Pattern.compile("KMI=(android1[34]-5\\.15)").matcher(out == null ? "" : out);
+        Matcher mKmi = Pattern.compile("KMI=([a-z0-9]+-[0-9.]+)").matcher(out == null ? "" : out);
         if (mKmi.find()) kmi = mKmi.group(1);
 
         String selinuxPath = "none";
@@ -89,7 +90,7 @@ public final class AutoRoot {
                 selinuxPath = "setenforce";
             } else if (out.contains("SELinux now Permissive after magiskpolicy")) {
                 selinuxPath = "magiskpolicy";
-            } else if (out.contains("appears successful") && out.contains("u:r:init:s0")) {
+            } else if (out.contains("appears successful") && (out.contains("u:r:init:s0") || out.contains("u:r:vendor_modprobe:s0"))) {
                 selinuxPath = "domain-switch";
             }
         }
@@ -101,9 +102,10 @@ public final class AutoRoot {
         }
 
         boolean success = out != null && (
-                out.toLowerCase().contains("live") ||
-                out.contains("lkm:true") ||
-                out.contains("late_load:true")
+                out.contains("lkm: true") ||
+                out.contains("late_load: true") ||
+                out.contains("runtime_mode: late_load") ||
+                out.contains("Live")
         );
 
         logLine(log, onLog, "parsed: kmi=" + kmi + " selinuxPath=" + selinuxPath
@@ -112,8 +114,6 @@ public final class AutoRoot {
 
         return new Result(phase, kmi, selinuxPath, lateLoadRc, success, log.toString());
     }
-
-    // -------------------- helpers --------------------
 
     private static void logLine(StringBuilder sb, LogCallback cb, String msg) {
         sb.append(msg).append('\n');
