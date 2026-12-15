@@ -144,8 +144,7 @@ public final class ModuleManagerActivity extends Activity {
                 return;
             }
             rikka.shizuku.Shizuku.requestPermission(SHIZUKU_REQUEST_CODE);
-        } catch (rikka.shizuku.Shizuku.ShizukuNotInstalledException
-                | rikka.shizuku.Shizuku.RemoteException e) {
+        } catch (RuntimeException e) {
             Toast.makeText(this, "Shizuku unavailable: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
@@ -163,8 +162,7 @@ public final class ModuleManagerActivity extends Activity {
                         == android.content.pm.PackageManager.PERMISSION_GRANTED;
                 uid = rikka.shizuku.Shizuku.getUid();
             }
-        } catch (rikka.shizuku.Shizuku.ShizukuNotInstalledException
-                | rikka.shizuku.Shizuku.RemoteException ignored) { }
+        } catch (RuntimeException ignored) { }
         String state = !installed ? "Shizuku app: not detected"
                 : !binder ? "Shizuku app: installed • service not running"
                 : granted ? "Shizuku: connected • DirtyClone authorized"
