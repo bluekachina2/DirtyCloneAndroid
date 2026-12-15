@@ -7,6 +7,11 @@
     <!-- Keep the page-cache write and restore running when USB is absent. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <queries>
+        <package android:name="com.topjohnwu.magisk" />
+        <package android:name="me.weishu.kernelsu" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -24,6 +29,28 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ModuleManagerActivity"
+            android:exported="false" />
+
+        <activity-alias
+            android:name=".ModuleManagerLauncher"
+            android:targetActivity=".ModuleManagerActivity"
+            android:exported="true"
+            android:label="DirtyClone Module Manager"
+            android:icon="@mipmap/ic_launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <provider
+            android:name=".ModuleArchiveProvider"
+            android:authorities="${applicationId}.modules"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <receiver
             android:name=".RunReceiver"
