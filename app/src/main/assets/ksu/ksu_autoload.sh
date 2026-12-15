@@ -1,13 +1,11 @@
 #!/system/bin/sh
-# ksu_autoload.sh — DirtyClone -> KernelSU late-load with SELinux + direct insmod fallbacks
+# ksu_autoload.sh — DirtyClone -> KernelSU-Next late-load with SELinux + insmod fallbacks
 
 set -u
 LOG=/data/local/tmp/ksu_autoload.log
 TMP=/data/local/tmp
 KSud="$TMP/ksud"
 MAGISKPOLICY="$TMP/magiskpolicy"
-KO_13="$TMP/aarch64_android13-5.15_kernelsu.ko"
-KO_14="$TMP/aarch64_android14-5.15_kernelsu.ko"
 
 : > "$LOG"
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$LOG"; }
@@ -20,12 +18,15 @@ log "uname: $(uname -r 2>&1)"
 # ---------- KMI detection ----------
 UNAME=$(uname -r 2>/dev/null)
 case "$UNAME" in
-  *5.15*android13*) KMI="android13-5.15"; KO="$KO_13" ;;
-  *5.15*android14*) KMI="android14-5.15"; KO="$KO_14" ;;
-  *android14-5.15*) KMI="android14-5.15"; KO="$KO_14" ;;
-  *android13-5.15*) KMI="android13-5.15"; KO="$KO_13" ;;
+  *5.15*android13*) KMI="android13-5.15" ;;
+  *5.15*android14*) KMI="android14-5.15" ;;
+  *6.1*android14*)  KMI="android14-6.1" ;;
+  *6.6*android15*)  KMI="android15-6.6" ;;
+  *6.12*android16*) KMI="android16-6.12" ;;
+  *6.18*android17*) KMI="android17-6.18" ;;
   *) log "FATAL: unsupported kernel: $UNAME"; exit 10 ;;
 esac
+KO="$TMP/aarch64_${KMI}_kernelsu.ko"
 log "KMI=$KMI KO=$KO"
 
 [ -x "$KSud" ] || { log "FATAL: $KSud missing/not executable"; exit 11; }
@@ -100,12 +101,10 @@ log "late-load rc=$RC"
 
 sleep 2
 
-# Check if kernelsu module is live
 IS_LIVE=$(cat /proc/modules 2>/dev/null | grep -i kernelsu || true)
 if [ -n "$IS_LIVE" ]; then
   log "KernelSU module is LIVE after ksud late-load"
 else
-  # ---------- Fallback: direct insmod / insmod -f ----------
   log "WARN: kernelsu not in /proc/modules after late-load — trying direct insmod fallback"
   dmesg 2>/dev/null | tail -30 | tee -a "$LOG"
 
@@ -129,7 +128,7 @@ log "--- verify ---"
 cat /proc/modules 2>/dev/null | grep -i kernelsu | tee -a "$LOG"
 "$KSud" debug info 2>&1 | tee -a "$LOG"
 log "su check:"
-"$KSud" debug su -c id 2>&1 | tee -a "$LOG" || true
+"$KSud" debug su 2>&1 | tee -a "$LOG" || true
 
 log "=== KSU autoload end ==="
 exit 0
