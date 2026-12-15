@@ -29,7 +29,7 @@ public final class ModuleArchiveManager {
     private static final long MAX_ENTRY_BYTES = 64L * 1024L * 1024L;
     private static final int MAX_ENTRIES = 4096;
     private static final int MAX_PROP_BYTES = 64 * 1024;
-    private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
+    private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z][A-Za-z0-9._-]{1,63}");
 
     private final File moduleRoot;
 
@@ -174,6 +174,93 @@ public final class ModuleArchiveManager {
                 throw new IOException("ZIP path traversal entry rejected");
             }
         }
+    }
+
+
+    /** Return the staged modules, including whether they are enabled in this app's sandbox. */
+    public synchronized java.util.List<ModuleInfo> listModules() throws IOException {
+        java.util.List<ModuleInfo> result = new java.util.ArrayList<>();
+        File[] dirs = moduleRoot.listFiles();
+        if (dirs == null) return result;
+        for (File dir : dirs) {
+            if (!dir.isDirectory() || !SAFE_ID.matcher(dir.getName()).matches()) continue;
+            File archive = new File(dir, "module.zip");
+            File metadata = new File(dir, "metadata.properties");
+            if (!archive.isFile() || !metadata.isFile()) continue;
+            Properties p = new Properties();
+            try (InputStream in = new FileInputStream(metadata)) { p.load(in); }
+            result.add(new ModuleInfo(dir.getName(), p, p.getProperty("sha256", ""), archive));
+        }
+        java.util.Collections.sort(result, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        return result;
+    }
+
+    /** Toggle catalog availability only; this does not change Android system state. */
+    public synchronized void setEnabled(String id, boolean enabled) throws IOException {
+        File dir = moduleDirectory(id);
+        File metadata = new File(dir, "metadata.properties");
+        if (!metadata.isFile()) throw new IOException("Module not found");
+        Properties p = new Properties();
+        try (InputStream in = new FileInputStream(metadata)) { p.load(in); }
+        p.setProperty("state", enabled ? "enabled-sandbox" : "staged");
+        try (FileOutputStream out = new FileOutputStream(metadata)) {
+            p.store(out, "DirtyClone sandbox catalog state; no system activation");
+            out.getFD().sync();
+        }
+    }
+
+    public synchronized void remove(String id) throws IOException {
+        File dir = moduleDirectory(id);
+        deleteTree(dir);
+    }
+
+    /** Inspect script and system-modification markers without running or extracting them. */
+    public synchronized String inspect(String id) throws IOException {
+        File archive = new File(moduleDirectory(id), "module.zip");
+        if (!archive.isFile()) throw new IOException("Module archive not found");
+        StringBuilder report = new StringBuilder();
+        try (ZipInputStream zip = new ZipInputStream(new FileInputStream(archive))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                String name = entry.getName();
+                if (isExecutableHook(name)) report.append("SCRIPT: ").append(name).append("\n");
+                if (isSystemPayload(name)) report.append("SYSTEM PAYLOAD: ").append(name).append("\n");
+                zip.closeEntry();
+            }
+        }
+        if (report.length() == 0) report.append("No recognized installer hooks or system payload paths found.\n");
+        report.append("\nArchive contents are staged only. Scripts are not executed and system files are not mounted.");
+        return report.toString();
+    }
+
+    private static boolean isExecutableHook(String name) {
+        String base = name.substring(name.lastIndexOf('/') + 1);
+        return "customize.sh".equals(base) || "post-fs-data.sh".equals(base)
+                || "service.sh".equals(base) || "boot-completed.sh".equals(base)
+                || "post-mount.sh".equals(base) || "action.sh".equals(base)
+                || "uninstall.sh".equals(base) || "sepolicy.rule".equals(base);
+    }
+
+    private static boolean isSystemPayload(String name) {
+        return name.startsWith("system/") || name.startsWith("vendor/")
+                || name.startsWith("product/") || name.startsWith("system_ext/")
+                || name.startsWith("odm/") || name.startsWith("zygisk/");
+    }
+
+    private File moduleDirectory(String id) throws IOException {
+        if (id == null || !SAFE_ID.matcher(id).matches()) throw new IOException("Invalid module id");
+        File dir = new File(moduleRoot, id).getCanonicalFile();
+        if (!dir.getParentFile().equals(moduleRoot.getCanonicalFile())) {
+            throw new IOException("Invalid module path");
+        }
+        if (!dir.isDirectory()) throw new IOException("Module not found");
+        return dir;
+    }
+
+    private static void deleteTree(File file) throws IOException {
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) deleteTree(child);
+        if (!file.delete()) throw new IOException("Unable to remove " + file.getName());
     }
 
     private static long copyBounded(InputStream in, File out, MessageDigest digest, long limit)
