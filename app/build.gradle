@@ -38,4 +38,7 @@ android {
 }
 
 dependencies {
+    // Official Shizuku API; optional at runtime, required at build time.
+    implementation "dev.rikka.shizuku:api:13.1.5"
+    implementation "dev.rikka.shizuku:provider:13.1.5"
 }
