@@ -881,14 +881,8 @@ static int parse_elf_find_logmessage(const char *path, elf_result_t *result,
                 if (strcmp(name, TARGET_SYMBOLS[k]) == 0) { prio = k; break; }
             }
             if (prio < 0) continue;
-                        uint64_t need = (uint64_t)payload_size + 80;
-            if (syms[i].st_size < need) {
-                log_append("ELF: SKIP %s (size %llu < needed %llu)\n",
-                           name, (unsigned long long)syms[i].st_size,
-                           (unsigned long long)need);
-                continue;
-            }
-            int score = 100 - prio;
+            int fits = syms[i].st_size >= (uint64_t)(payload_size + 80);
+            int score = (fits ? 100 : 0) - prio;
             if (score > best_score) {
                 best_score = score;
                 result->func_offset = syms[i].st_value;
@@ -897,8 +891,9 @@ static int parse_elf_find_logmessage(const char *path, elf_result_t *result,
                 log_append("ELF: FOUND %s\n", name);
                 log_append("ELF:   offset = 0x%llx\n",
                            (unsigned long long)result->func_offset);
-                log_append("ELF:   size   = %llu bytes\n",
-                           (unsigned long long)result->func_size);
+                log_append("ELF:   size   = %llu bytes%s\n",
+                           (unsigned long long)result->func_size,
+                           fits ? "" : " (may be too small)");
             }
         }
     }
