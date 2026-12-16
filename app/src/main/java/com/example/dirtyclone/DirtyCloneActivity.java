@@ -1,6 +1,7 @@
 package com.example.dirtyclone;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.IpSecAlgorithm;
 import android.net.IpSecManager;
@@ -20,7 +21,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import androidx.cardview.widget.CardView;
+import androidx.cardview.CardView;
 
 import com.dirty.clone.Native;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
@@ -117,6 +118,10 @@ public final class DirtyCloneActivity extends Activity {
     }
 
     private void preStageKsuModule() {
+        if (!RootConfig.preStageKo) {
+            report("Pre-stage skipped by Extras config\n");
+            return;
+        }
         try {
             String uname = readKernelRelease();
             report("Pre-stage kernel: [" + uname + "]\n");
@@ -371,7 +376,7 @@ public final class DirtyCloneActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(16, 16, 16, 16);
         TextView tv = new TextView(this);
-        tv.setText(title + (subtitle.isEmpty() ? "" : "\n" + subtitle));
+        tv.setText(title + (subtitle == null || subtitle.isEmpty() ? "" : "\n" + subtitle));
         row.addView(tv);
         row.setOnClickListener(onClick);
         return row;
@@ -408,7 +413,69 @@ public final class DirtyCloneActivity extends Activity {
     }
 
     private void showRootManagerDialog() {
-        report("Root manager selector placeholder\n");
+        final String[] managers = {"KernelSU-Next", "KernelSU", "SukiSU Ultra", "BakaSU", "FinaSU"};
+        int checked = 0;
+        for (int i = 0; i < managers.length; i++) {
+            if (managers[i].equals(RootConfig.manager)) { checked = i; break; }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Root manager")
+                .setSingleChoiceItems(managers, checked, (d, which) -> {
+                    RootConfig.manager = managers[which];
+                    report("Root manager set: " + RootConfig.manager + "\n");
+                    d.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showExtrasDialog() {
+        final String[] labels = {
+                "Approach 1: setenforce 0",
+                "Approach 2: magiskpolicy --live",
+                "Approach 3: domain switch (u:r:init:s0)",
+                "Approach 4A: @dfi_init finit_module (JNI)",
+                "Pre-stage kernelsu.ko to /sdcard/Download/shark"
+        };
+        final boolean[] states = {
+                RootConfig.useSetenforce,
+                RootConfig.useMagiskPolicy,
+                RootConfig.useDomainSwitch,
+                RootConfig.useApproach4A,
+                RootConfig.preStageKo
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Extras")
+                .setMultiChoiceItems(labels, states, (d, which, isChecked) -> {
+                    switch (which) {
+                        case 0: RootConfig.useSetenforce = isChecked; break;
+                        case 1: RootConfig.useMagiskPolicy = isChecked; break;
+                        case 2: RootConfig.useDomainSwitch = isChecked; break;
+                        case 3: RootConfig.useApproach4A = isChecked; break;
+                        case 4: RootConfig.preStageKo = isChecked; break;
+                    }
+                })
+                .setPositiveButton("OK", (d, w) -> report("Extras saved\n"))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showManualDialog() {
+        String manual =
+                "1. Install the KernelSU-Next Manager APK first.\n" +
+                "2. Start Shizuku (ADB or Wireless Debugging) and authorize DirtyClone.\n" +
+                "3. Tap One-click root.\n" +
+                "4. DirtyClone patches libbase.so ~LogMessage in init (CVE-2026-43503),\n" +
+                "   then AutoRoot runs ksu_autoload.sh and loads kernelsu.ko via ksud late-load.\n" +
+                "5. If shell SELinux blocks loading, AutoRoot falls back to Approach 4A\n" +
+                "   (@dfi_init finit_module in init context).\n" +
+                "6. Temporary root: reboot clears the page-cache patch.\n" +
+                "7. Do not enable KernelSU modules while Magisk is active.";
+        new AlertDialog.Builder(this)
+                .setTitle("Manual")
+                .setMessage(manual)
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     private void refreshHistory() {
@@ -459,9 +526,9 @@ public final class DirtyCloneActivity extends Activity {
         aboutContainer = new LinearLayout(this);
         aboutContainer.setOrientation(LinearLayout.VERTICAL);
 
-        homeContainer.addView(makeRow("Root manager", "KernelSU", v -> showRootManagerDialog()));
-        homeContainer.addView(makeRow("Extras", "", v -> report("Extras placeholder\n")));
-        homeContainer.addView(makeRow("Manual", "First steps, features and troubleshooting", v -> report("Manual placeholder\n")));
+        homeContainer.addView(makeRow("Root manager", RootConfig.manager, v -> showRootManagerDialog()));
+        homeContainer.addView(makeRow("Extras", "SELinux fallbacks, Approach 4A, pre-stage .ko", v -> showExtrasDialog()));
+        homeContainer.addView(makeRow("Manual", "First steps, features and troubleshooting", v -> showManualDialog()));
         homeContainer.addView(makeInfoCard());
 
         output = new TextView(this);
