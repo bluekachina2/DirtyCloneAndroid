@@ -20,10 +20,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import androidx.cardview.CardView;
-
 import com.dirty.clone.Native;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.card.MaterialCardView;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -411,8 +410,8 @@ public final class DirtyCloneActivity extends Activity {
         return row;
     }
 
-    private CardView makeInfoCard() {
-        CardView card = new CardView(this);
+    private MaterialCardView makeInfoCard() {
+        MaterialCardView card = new MaterialCardView(this);
         LinearLayout ll = new LinearLayout(this);
         ll.setOrientation(LinearLayout.VERTICAL);
         ll.setPadding(16, 16, 16, 16);
@@ -527,7 +526,7 @@ public final class DirtyCloneActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(24, 24, 24, 24);
 
-        CardView statusCard = new CardView(this);
+        MaterialCardView statusCard = new MaterialCardView(this);
         statusText = new TextView(this);
         statusText.setTextSize(14f);
         statusText.setPadding(24, 24, 24, 24);
