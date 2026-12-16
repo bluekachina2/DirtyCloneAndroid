@@ -1,24 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+    package="com.example.dirtyclone">
 
-    <!-- The ESP/UDP primitive needs a normal app socket. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Keep the page-cache write and restore running when USB is absent. -->
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
-        android:allowBackup="false"
+        android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.DirtyClone">
 
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <activity
             android:name=".DirtyCloneActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
-            android:exported="true">
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -27,12 +32,6 @@
 
         <receiver
             android:name=".RunReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.example.dirtyclone.RUN" />
-                <action android:name="com.example.dirtyclone.RESTORE" />
-            </intent-filter>
-        </receiver>
+            android:exported="false" />
     </application>
-
 </manifest>
