@@ -13,7 +13,6 @@ import android.os.Bundle;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
-import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
@@ -22,7 +21,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import androidx.cardview.CardView;
+import androidx.cardview.widget.CardView;
 
 import com.dirty.clone.Native;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
@@ -439,8 +438,14 @@ public final class DirtyCloneActivity extends Activity {
     }
 
     private String readSelinux() {
-        try { return android.os.SELinux.isSELinuxEnforced() ? "Enforcing" : "Permissive"; }
-        catch (Throwable t) { return "unknown"; }
+        try {
+            Process p = Runtime.getRuntime().exec(new String[]{"getprop", "ro.boot.selinux"});
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                String s = r.readLine();
+                if (s != null && !s.trim().isEmpty()) return s.trim();
+            }
+        } catch (Throwable ignored) {}
+        return "unknown";
     }
 
     private void showRootManagerDialog() {
@@ -537,7 +542,7 @@ public final class DirtyCloneActivity extends Activity {
         wirelessButton.setText("Wireless ADB");
         wirelessButton.setOnClickListener(v -> {
             try {
-                startActivity(new Intent(Settings.ACTION_WIRELESS_DEBUGGING_SETTINGS));
+                startActivity(new Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS"));
             } catch (Throwable t) { report("wireless settings: " + t + "\n"); }
         });
         row.addView(wirelessButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
