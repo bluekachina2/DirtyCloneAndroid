@@ -13,7 +13,6 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
-import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -54,8 +53,8 @@ public final class DirtyCloneActivity extends Activity {
     private TextView output;
     private TextView statusText;
     private Button startButton;
-    private Button restoreButton;
     private Button autoRootButton;
+    private Button restoreButton;
     private Button wirelessButton;
     private LinearLayout homeContainer;
     private LinearLayout logsContainer;
@@ -515,6 +514,12 @@ public final class DirtyCloneActivity extends Activity {
         startButton.setText("One-click root");
         startButton.setOnClickListener(v -> startExploit());
         row.addView(startButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        autoRootButton = new Button(this);
+        autoRootButton.setText("AutoRoot only");
+        autoRootButton.setOnClickListener(v -> runAutoRoot(false));
+        row.addView(autoRootButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
         root.addView(row);
 
         homeContainer = new LinearLayout(this);
@@ -585,6 +590,12 @@ public final class DirtyCloneActivity extends Activity {
 
         preStageKsuModule();
         updateShizukuStatus();
+
+        // Only restore intent is supported; autorun is intentionally removed
+        if (getIntent() != null && getIntent().getBooleanExtra("restore", false)) {
+            getIntent().removeExtra("restore");
+            root.post(this::restore);
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
@@ -600,9 +611,8 @@ public final class DirtyCloneActivity extends Activity {
         setIntent(intent);
         if (intent.getBooleanExtra("restore", false)) {
             restore();
-        } else if (intent.getBooleanExtra("autorun", false)) {
-            startExploit();
         }
+        // autorun intentionally ignored
     }
 
     @Override protected void onDestroy() {
