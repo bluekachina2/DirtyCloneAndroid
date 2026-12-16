@@ -1,27 +1,33 @@
 package com.example.dirtyclone;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.net.IpSecAlgorithm;
 import android.net.IpSecManager;
 import android.net.IpSecTransform;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.cardview.widget.CardView;
+
 import com.dirty.clone.Native;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -45,9 +51,18 @@ public final class DirtyCloneActivity extends Activity {
     };
 
     private TextView output;
+    private TextView statusText;
     private Button startButton;
     private Button restoreButton;
     private Button autoRootButton;
+    private Button wirelessButton;
+    private LinearLayout homeContainer;
+    private LinearLayout logsContainer;
+    private LinearLayout historyContainer;
+    private LinearLayout aboutContainer;
+    private TextView historyView;
+    private TextView kernelValue, exploitValue, modelValue, fingerprintValue, selinuxValue;
+
     private volatile Sa heldSa;
     private volatile PowerManager.WakeLock exploitWakeLock;
     private boolean runConsumed;
@@ -92,11 +107,12 @@ public final class DirtyCloneActivity extends Activity {
     private String detectKmi(String uname) {
         if (uname == null) return null;
         String u = uname.toLowerCase();
+        if (u.contains("5.15") && u.contains("android13")) return "android13-5.15";
+        if (u.contains("5.15") && u.contains("android14")) return "android14-5.15";
+        if (u.contains("6.1") && u.contains("android14")) return "android14-6.1";
         if (u.contains("6.6")) return "android15-6.6";
-        if (u.contains("6.1")) return "android14-6.1";
         if (u.contains("6.12")) return "android16-6.12";
         if (u.contains("6.18")) return "android17-6.18";
-        if (u.contains("5.15")) return u.contains("android14") ? "android14-5.15" : "android13-5.15";
         return null;
     }
 
@@ -114,7 +130,7 @@ public final class DirtyCloneActivity extends Activity {
             if (!sdDir.exists()) sdDir.mkdirs();
             File dst = new File(sdDir, "kernelsu.ko");
             try (InputStream in = getAssets().open(assetName);
-                 OutputStream out = new FileOutputStream(dst)) {
+                 OutputStream out = new java.io.FileOutputStream(dst)) {
                 byte[] buf = new byte[8192];
                 int n;
                 while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
@@ -123,96 +139,6 @@ public final class DirtyCloneActivity extends Activity {
                     + " (" + dst.length() + " bytes)\n");
         } catch (Throwable t) {
             report("Pre-stage failed: " + t + "\n");
-        }
-    }
-
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 24, 24, 24);
-
-        TextView title = new TextView(this);
-        title.setText("DirtyClone");
-        title.setTextSize(20f);
-        title.setGravity(Gravity.CENTER);
-        root.addView(title);
-
-        TextView sub = new TextView(this);
-        sub.setText("CVE-2026-43503 \u2014 untracked app to uid 0 in init");
-        sub.setTextSize(12f);
-        sub.setGravity(Gravity.CENTER);
-        root.addView(sub);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-
-        startButton = new Button(this);
-        startButton.setText("Run exploit");
-        startButton.setOnClickListener(v -> startExploit());
-        row.addView(startButton);
-
-        restoreButton = new Button(this);
-        restoreButton.setText("Restore");
-        restoreButton.setEnabled(false);
-        restoreButton.setOnClickListener(v -> restore());
-        row.addView(restoreButton);
-
-        autoRootButton = new Button(this);
-        autoRootButton.setText("AutoRoot");
-        autoRootButton.setOnClickListener(v -> runAutoRoot(false));
-        row.addView(autoRootButton);
-
-        root.addView(row);
-
-        output = new TextView(this);
-        output.setTextIsSelectable(true);
-        output.setTextSize(11f);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(output);
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        setContentView(root);
-
-        runConsumed = attemptAlreadyRecordedForThisBoot();
-
-        if (state != null && state.containsKey(STATE_OUTPUT)) {
-            output.setText(state.getString(STATE_OUTPUT, ""));
-            runConsumed |= state.getBoolean(STATE_RUN_CONSUMED, false);
-            startButton.setEnabled(!runConsumed && state.getBoolean(STATE_START_ENABLED, true));
-            restoreButton.setEnabled(state.getBoolean(STATE_RESTORE_ENABLED, false));
-        } else {
-            report("Ready.\n");
-        }
-
-        preStageKsuModule();
-
-        if (getIntent() != null && getIntent().getBooleanExtra("autorun", false)) {
-            getIntent().removeExtra("autorun");
-            root.post(this::startExploit);
-        }
-        if (getIntent() != null && getIntent().getBooleanExtra("restore", false)) {
-            root.post(this::restore);
-        }
-    }
-
-    @Override protected void onSaveInstanceState(Bundle outState) {
-        outState.putString(STATE_OUTPUT, output == null ? "" : output.getText().toString());
-        outState.putBoolean(STATE_START_ENABLED, startButton == null || startButton.isEnabled());
-        outState.putBoolean(STATE_RESTORE_ENABLED, restoreButton != null && restoreButton.isEnabled());
-        outState.putBoolean(STATE_RUN_CONSUMED, runConsumed);
-        super.onSaveInstanceState(outState);
-    }
-
-    @Override protected void onNewIntent(android.content.Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        if (intent.getBooleanExtra("restore", false)) {
-            restore();
-        } else if (intent.getBooleanExtra("autorun", false)) {
-            startExploit();
         }
     }
 
@@ -341,6 +267,9 @@ public final class DirtyCloneActivity extends Activity {
                         + "SELinux path: " + res.selinuxPath + "\n"
                         + "late-load rc: " + res.lateLoadRc + "\n"
                         + "Success: " + res.success + "\n");
+                HistoryStore.append(getApplicationContext(),
+                        "AutoRoot kmi=" + res.kmi + " selinux=" + res.selinuxPath
+                                + " rc=" + res.lateLoadRc + " success=" + res.success);
             } catch (Throwable t) {
                 report("AutoRoot ERROR: " + t + "\n");
                 Log.e("DirtyClone", "AutoRoot failed", t);
@@ -408,6 +337,7 @@ public final class DirtyCloneActivity extends Activity {
                             + "Root shell is listening on 127.0.0.1:31337 (uid 0, u:r:shell:s0).\n"
                             + "  Termux:  toybox nc 127.0.0.1 31337\n"
                             + "  adb:     adb shell 'toybox nc 127.0.0.1 31337'\n");
+                    HistoryStore.append(getApplicationContext(), "exploit entry LIVE");
                 }
             });
 
@@ -420,6 +350,192 @@ public final class DirtyCloneActivity extends Activity {
     private void restore() {
         restoreButton.setEnabled(false);
         report("\nIn-place restore is disabled for stability. Reboot the device to clear the transient page-cache patch.\n");
+    }
+
+    private void updateShizukuStatus() {
+        if (ShizukuBridge.isAuthorized()) {
+            statusText.setText("Shizuku authorized\nConnected to Shizuku — ready to root");
+            statusText.setBackgroundColor(0xFF2E7D32);
+        } else if (ShizukuBridge.isBinderAlive()) {
+            statusText.setText("Shizuku running — permission needed");
+            statusText.setBackgroundColor(0xFFFFA000);
+            ShizukuBridge.requestPermission();
+        } else {
+            statusText.setText("Shizuku not running\nStart Shizuku (ADB / Wireless Debugging)");
+            statusText.setBackgroundColor(0xFF9E9E9E);
+        }
+    }
+
+    private View makeRow(String title, String subtitle, View.OnClickListener onClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(16, 16, 16, 16);
+        TextView tv = new TextView(this);
+        tv.setText(title + (subtitle.isEmpty() ? "" : "\n" + subtitle));
+        row.addView(tv);
+        row.setOnClickListener(onClick);
+        return row;
+    }
+
+    private CardView makeInfoCard() {
+        CardView card = new CardView(this);
+        LinearLayout ll = new LinearLayout(this);
+        ll.setOrientation(LinearLayout.VERTICAL);
+        ll.setPadding(16, 16, 16, 16);
+
+        kernelValue = addInfoRow(ll, "Kernel version", readKernelRelease());
+        exploitValue = addInfoRow(ll, "Exploit", detectKmi(readKernelRelease()) != null ? "Supported" : "Unsupported device");
+        modelValue = addInfoRow(ll, "Device model", Build.MODEL);
+        fingerprintValue = addInfoRow(ll, "System fingerprint", Build.FINGERPRINT);
+        selinuxValue = addInfoRow(ll, "SELinux status", readSelinux());
+
+        card.addView(ll);
+        return card;
+    }
+
+    private TextView addInfoRow(LinearLayout parent, String label, String value) {
+        TextView tv = new TextView(this);
+        tv.setText(label + "\n" + value);
+        tv.setTextSize(12f);
+        tv.setPadding(0, 8, 0, 8);
+        parent.addView(tv);
+        return tv;
+    }
+
+    private String readSelinux() {
+        try { return android.os.SELinux.isSELinuxEnforced() ? "Enforcing" : "Permissive"; }
+        catch (Throwable t) { return "unknown"; }
+    }
+
+    private void showRootManagerDialog() {
+        report("Root manager selector placeholder\n");
+    }
+
+    private void refreshHistory() {
+        StringBuilder sb = new StringBuilder();
+        for (String l : HistoryStore.load(this)) sb.append(l).append('\n');
+        if (sb.length() == 0) sb.append("No history yet.\n");
+        historyView.setText(sb.toString());
+    }
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(24, 24, 24, 24);
+
+        CardView statusCard = new CardView(this);
+        statusText = new TextView(this);
+        statusText.setTextSize(14f);
+        statusText.setPadding(24, 24, 24, 24);
+        statusCard.addView(statusText);
+        root.addView(statusCard);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+
+        wirelessButton = new Button(this);
+        wirelessButton.setText("Wireless ADB");
+        wirelessButton.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_WIRELESS_DEBUGGING_SETTINGS));
+            } catch (Throwable t) { report("wireless settings: " + t + "\n"); }
+        });
+        row.addView(wirelessButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        startButton = new Button(this);
+        startButton.setText("One-click root");
+        startButton.setOnClickListener(v -> startExploit());
+        row.addView(startButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(row);
+
+        homeContainer = new LinearLayout(this);
+        homeContainer.setOrientation(LinearLayout.VERTICAL);
+        logsContainer = new LinearLayout(this);
+        logsContainer.setOrientation(LinearLayout.VERTICAL);
+        historyContainer = new LinearLayout(this);
+        historyContainer.setOrientation(LinearLayout.VERTICAL);
+        aboutContainer = new LinearLayout(this);
+        aboutContainer.setOrientation(LinearLayout.VERTICAL);
+
+        homeContainer.addView(makeRow("Root manager", "KernelSU", v -> showRootManagerDialog()));
+        homeContainer.addView(makeRow("Extras", "", v -> report("Extras placeholder\n")));
+        homeContainer.addView(makeRow("Manual", "First steps, features and troubleshooting", v -> report("Manual placeholder\n")));
+        homeContainer.addView(makeInfoCard());
+
+        output = new TextView(this);
+        output.setTextIsSelectable(true);
+        output.setTextSize(11f);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(output);
+        logsContainer.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+
+        historyView = new TextView(this);
+        historyView.setTextIsSelectable(true);
+        historyView.setTextSize(12f);
+        historyContainer.addView(historyView);
+
+        TextView about = new TextView(this);
+        about.setText("DirtyClone\nCVE-2026-43503\nShizuku + KernelSU-Next auto-loader\n");
+        about.setTextSize(12f);
+        aboutContainer.addView(about);
+
+        root.addView(homeContainer);
+        root.addView(logsContainer);
+        root.addView(historyContainer);
+        root.addView(aboutContainer);
+
+        BottomNavigationView nav = new BottomNavigationView(this);
+        nav.getMenu().add(0, 1, 0, "Home");
+        nav.getMenu().add(0, 2, 1, "Logs");
+        nav.getMenu().add(0, 3, 2, "History");
+        nav.getMenu().add(0, 4, 3, "About");
+        nav.setOnItemSelectedListener(item -> {
+            int id = item.getItemId();
+            homeContainer.setVisibility(id == 1 ? View.VISIBLE : View.GONE);
+            logsContainer.setVisibility(id == 2 ? View.VISIBLE : View.GONE);
+            historyContainer.setVisibility(id == 3 ? View.VISIBLE : View.GONE);
+            aboutContainer.setVisibility(id == 4 ? View.VISIBLE : View.GONE);
+            if (id == 3) refreshHistory();
+            return true;
+        });
+        root.addView(nav);
+
+        setContentView(root);
+
+        runConsumed = attemptAlreadyRecordedForThisBoot();
+
+        if (state != null && state.containsKey(STATE_OUTPUT)) {
+            output.setText(state.getString(STATE_OUTPUT, ""));
+            runConsumed |= state.getBoolean(STATE_RUN_CONSUMED, false);
+            startButton.setEnabled(!runConsumed && state.getBoolean(STATE_START_ENABLED, true));
+            restoreButton.setEnabled(state.getBoolean(STATE_RESTORE_ENABLED, false));
+        } else {
+            report("Ready.\n");
+        }
+
+        preStageKsuModule();
+        updateShizukuStatus();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        outState.putString(STATE_OUTPUT, output == null ? "" : output.getText().toString());
+        outState.putBoolean(STATE_START_ENABLED, startButton == null || startButton.isEnabled());
+        outState.putBoolean(STATE_RESTORE_ENABLED, restoreButton != null && restoreButton.isEnabled());
+        outState.putBoolean(STATE_RUN_CONSUMED, runConsumed);
+        super.onSaveInstanceState(outState);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent.getBooleanExtra("restore", false)) {
+            restore();
+        } else if (intent.getBooleanExtra("autorun", false)) {
+            startExploit();
+        }
     }
 
     @Override protected void onDestroy() {
