@@ -42,14 +42,15 @@ android {
     }
 }
 
+configurations.all {
+    resolutionStrategy {
+        force 'androidx.activity:activity:1.7.2'
+    }
+}
+
 dependencies {
     implementation 'dev.rikka.shizuku:api:13.1.5'
     implementation 'dev.rikka.shizuku:provider:13.1.5'
     implementation 'androidx.cardview:cardview:1.0.0'
     implementation 'com.google.android.material:material:1.11.0'
-
-    // Force a compileSdk 33-compatible version of androidx.activity
-    implementation('androidx.activity:activity:1.7.2') {
-        force = true
-    }
 }
