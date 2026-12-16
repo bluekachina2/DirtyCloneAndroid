@@ -30,8 +30,5 @@
             </intent-filter>
         </activity>
 
-        <receiver
-            android:name=".RunReceiver"
-            android:exported="false" />
     </application>
 </manifest>
