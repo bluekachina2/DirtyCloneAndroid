@@ -3,9 +3,11 @@ package com.example.dirtyclone;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.IpSecAlgorithm;
 import android.net.IpSecManager;
 import android.net.IpSecTransform;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
@@ -44,6 +46,9 @@ public final class DirtyCloneActivity extends Activity {
     private static final String PREF_ATTEMPT_BOOT_ID = "attempt.bootId";
     private static final long REQUIRED_BOOT_STABLE_MS = 30_000L;
     private static final long MAX_BOOT_WAIT_MS = 120_000L;
+    private static final String SHIZUKU_PKG = "moe.shizuku.privileged.api";
+    private static final String SHIZUKU_PLAY_URL = "https://play.google.com/store/apps/details?id=" + SHIZUKU_PKG;
+    private static final String SHIZUKU_GITHUB_URL = "https://github.com/RikkaApps/Shizuku/releases";
 
     private static final byte[] GRO_KEY = new byte[] {
             0x53,0x48,0x49,0x46,0x54,0x5f,0x4b,0x45,0x59,0x5f,
@@ -56,6 +61,7 @@ public final class DirtyCloneActivity extends Activity {
     private Button autoRootButton;
     private Button restoreButton;
     private Button wirelessButton;
+    private Button installShizukuButton;
     private LinearLayout homeContainer;
     private LinearLayout logsContainer;
     private LinearLayout historyContainer;
@@ -356,17 +362,43 @@ public final class DirtyCloneActivity extends Activity {
         report("\nIn-place restore is disabled for stability. Reboot the device to clear the transient page-cache patch.\n");
     }
 
+    private boolean isShizukuInstalled() {
+        try {
+            getPackageManager().getPackageInfo(SHIZUKU_PKG, 0);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private void updateShizukuStatus() {
         if (ShizukuBridge.isAuthorized()) {
             statusText.setText("Shizuku authorized\nConnected to Shizuku — ready to root");
             statusText.setBackgroundColor(0xFF2E7D32);
+            installShizukuButton.setVisibility(View.GONE);
         } else if (ShizukuBridge.isBinderAlive()) {
             statusText.setText("Shizuku running — permission needed");
             statusText.setBackgroundColor(0xFFFFA000);
+            installShizukuButton.setVisibility(View.GONE);
             ShizukuBridge.requestPermission();
+        } else if (isShizukuInstalled()) {
+            statusText.setText("Shizuku installed but not running\nStart Shizuku (ADB / Wireless Debugging)");
+            statusText.setBackgroundColor(0xFFFFA000);
+            installShizukuButton.setVisibility(View.GONE);
         } else {
-            statusText.setText("Shizuku not running\nStart Shizuku (ADB / Wireless Debugging)");
+            statusText.setText("Shizuku not installed\nInstall Shizuku to enable Wireless ADB / shell tools");
             statusText.setBackgroundColor(0xFF9E9E9E);
+            installShizukuButton.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void openShizukuInstall() {
+        Intent play = new Intent(Intent.ACTION_VIEW, Uri.parse(SHIZUKU_PLAY_URL));
+        try {
+            startActivity(play);
+        } catch (Throwable t) {
+            Intent gh = new Intent(Intent.ACTION_VIEW, Uri.parse(SHIZUKU_GITHUB_URL));
+            try { startActivity(gh); } catch (Throwable ignored) {}
         }
     }
 
@@ -462,7 +494,7 @@ public final class DirtyCloneActivity extends Activity {
     private void showManualDialog() {
         String manual =
                 "1. Install the KernelSU-Next Manager APK first.\n" +
-                "2. Start Shizuku (ADB or Wireless Debugging) and authorize DirtyClone.\n" +
+                "2. Install and start Shizuku (Wireless Debugging / ADB) if you want shell tools.\n" +
                 "3. Tap One-click root.\n" +
                 "4. DirtyClone patches libbase.so ~LogMessage in init (CVE-2026-43503),\n" +
                 "   then AutoRoot runs ksu_autoload.sh and loads kernelsu.ko via ksud late-load.\n" +
@@ -521,6 +553,12 @@ public final class DirtyCloneActivity extends Activity {
         row.addView(autoRootButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         root.addView(row);
+
+        installShizukuButton = new Button(this);
+        installShizukuButton.setText("Install Shizuku");
+        installShizukuButton.setVisibility(View.GONE);
+        installShizukuButton.setOnClickListener(v -> openShizukuInstall());
+        root.addView(installShizukuButton);
 
         homeContainer = new LinearLayout(this);
         homeContainer.setOrientation(LinearLayout.VERTICAL);
@@ -591,11 +629,15 @@ public final class DirtyCloneActivity extends Activity {
         preStageKsuModule();
         updateShizukuStatus();
 
-        // Only restore intent is supported; autorun is intentionally removed
         if (getIntent() != null && getIntent().getBooleanExtra("restore", false)) {
             getIntent().removeExtra("restore");
             root.post(this::restore);
         }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        updateShizukuStatus();
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
@@ -612,7 +654,6 @@ public final class DirtyCloneActivity extends Activity {
         if (intent.getBooleanExtra("restore", false)) {
             restore();
         }
-        // autorun intentionally ignored
     }
 
     @Override protected void onDestroy() {
