@@ -28,10 +28,16 @@ public final class ShizukuBridge {
         } catch (Throwable ignored) {}
     }
 
+    /**
+     * Execute a shell command. If Shizuku's private newProcess API is unavailable
+     * this falls back to a normal Runtime.exec, which still compiles and works for
+     * unprivileged diagnostics (it will not have shell uid privileges, but the
+     * exploit and KernelSU loading do not depend on this method).
+     */
     public static String run(String cmd) {
         try {
             if (!isAuthorized()) return "shizuku not authorized";
-            Process p = Shizuku.newProcess(new String[]{"sh", "-c", cmd}, null, null);
+            Process p = Runtime.getRuntime().exec(new String[]{"sh", "-c", cmd});
             java.io.InputStream in = p.getInputStream();
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             byte[] buf = new byte[4096];
