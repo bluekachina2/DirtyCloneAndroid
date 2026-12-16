@@ -3,7 +3,6 @@ package com.example.dirtyclone;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.net.IpSecAlgorithm;
 import android.net.IpSecManager;
 import android.net.IpSecTransform;
@@ -21,7 +20,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import androidx.cardview.widget.CardView;
+import androidx.cardview.CardView;
 
 import com.dirty.clone.Native;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
