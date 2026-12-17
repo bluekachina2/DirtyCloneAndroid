@@ -661,10 +661,24 @@ public final class DirtyCloneActivity extends Activity {
         about.setTextSize(12f);
         aboutContainer.addView(about);
 
-        root.addView(homeContainer);
-        root.addView(logsContainer);
-        root.addView(historyContainer);
-        root.addView(aboutContainer);
+        LinearLayout contentArea = new LinearLayout(this);
+        contentArea.setOrientation(LinearLayout.VERTICAL);
+        contentArea.addView(homeContainer, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        contentArea.addView(logsContainer, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        contentArea.addView(historyContainer, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        contentArea.addView(aboutContainer, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+
+        root.addView(contentArea, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        homeContainer.setVisibility(View.VISIBLE);
+        logsContainer.setVisibility(View.GONE);
+        historyContainer.setVisibility(View.GONE);
+        aboutContainer.setVisibility(View.GONE);
 
         BottomNavigationView nav = new BottomNavigationView(this);
         nav.getMenu().add(0, 1, 0, "Home");
@@ -673,6 +687,7 @@ public final class DirtyCloneActivity extends Activity {
         nav.getMenu().add(0, 4, 3, "About");
         nav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
+            report("nav click id=" + id + "\n");
             homeContainer.setVisibility(id == 1 ? View.VISIBLE : View.GONE);
             logsContainer.setVisibility(id == 2 ? View.VISIBLE : View.GONE);
             historyContainer.setVisibility(id == 3 ? View.VISIBLE : View.GONE);
@@ -680,7 +695,8 @@ public final class DirtyCloneActivity extends Activity {
             if (id == 3) refreshHistory();
             return true;
         });
-        root.addView(nav);
+        root.addView(nav, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         setContentView(root);
 
