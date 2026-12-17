@@ -12,6 +12,6 @@ public final class RootConfig {
     public static boolean softRebootAfter = false;
     public static boolean vendorModprobeFallback = true;
     public static boolean launchManagerAfter = true;
-    public static int compatStatus = 0; // 0=unknown,1=vulnerable,2=patched,3=inconclusive
+    public static int compatStatus = 0;
     private RootConfig() {}
 }
