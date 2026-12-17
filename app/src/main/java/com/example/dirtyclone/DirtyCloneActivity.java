@@ -1,8 +1,10 @@
 package com.example.dirtyclone;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.IpSecAlgorithm;
 import android.net.IpSecManager;
 import android.net.IpSecTransform;
@@ -13,16 +15,20 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.dirty.clone.Native;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -47,6 +53,18 @@ public final class DirtyCloneActivity extends Activity {
     private static final String SHIZUKU_PLAY_URL = "https://play.google.com/store/apps/details?id=" + SHIZUKU_PKG;
     private static final String SHIZUKU_GITHUB_URL = "https://github.com/RikkaApps/Shizuku/releases";
 
+    private static final int COL_BG = 0xFFF6F7FB;
+    private static final int COL_CARD = 0xFFFFFFFF;
+    private static final int COL_TEXT = 0xFF121212;
+    private static final int COL_SUB = 0xFF6B7280;
+    private static final int COL_PRIMARY = 0xFF1A73E8;
+    private static final int COL_GREEN = 0xFFE8F5E9;
+    private static final int COL_GREEN_TXT = 0xFF1B5E20;
+    private static final int COL_AMBER = 0xFFFFF8E1;
+    private static final int COL_AMBER_TXT = 0xFF8D6E63;
+    private static final int COL_GRAY = 0xFFECEFF1;
+    private static final int COL_GRAY_TXT = 0xFF546E7A;
+
     private static final byte[] GRO_KEY = new byte[] {
             0x53,0x48,0x49,0x46,0x54,0x5f,0x4b,0x45,0x59,0x5f,
             0x50,0x4f,0x43,0x21,0x21,0x21,(byte)0xca,(byte)0xfe,(byte)0xba,(byte)0xbe
@@ -54,22 +72,29 @@ public final class DirtyCloneActivity extends Activity {
 
     private TextView output;
     private TextView statusText;
-    private Button startButton;
-    private Button autoRootButton;
-    private Button restoreButton;
-    private Button wirelessButton;
-    private Button installShizukuButton;
-    private Button probeButton;
+    private TextView statusSub;
+    private MaterialCardView statusCard;
+    private MaterialButton startButton;
+    private MaterialButton autoRootButton;
+    private MaterialButton wirelessButton;
+    private MaterialButton installShizukuButton;
+    private MaterialButton probeButton;
+    private MaterialButton recoveryButton;
     private LinearLayout homeContainer;
     private LinearLayout logsContainer;
     private LinearLayout historyContainer;
     private LinearLayout aboutContainer;
+    private ScrollView homeScroll, logsScroll, historyScroll, aboutScroll;
     private TextView historyView;
     private TextView kernelValue, exploitValue, modelValue, fingerprintValue, selinuxValue, compatValue;
 
     private volatile Sa heldSa;
     private volatile PowerManager.WakeLock exploitWakeLock;
     private boolean runConsumed;
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
 
     private String bootId() {
         try (BufferedReader r = new BufferedReader(
@@ -339,7 +364,6 @@ public final class DirtyCloneActivity extends Activity {
                 } else {
                     startButton.setEnabled(false);
                 }
-                restoreButton.setEnabled(false);
                 if (ok) {
                     report("\nPayload is live; in-place restore is disabled for stability. Reboot to clear the transient page-cache patch.\n"
                             + "Root shell is listening on 127.0.0.1:31337 (uid 0, u:r:shell:s0).\n"
@@ -356,7 +380,6 @@ public final class DirtyCloneActivity extends Activity {
     }
 
     private void restore() {
-        restoreButton.setEnabled(false);
         report("\nIn-place restore is disabled for stability. Reboot the device to clear the transient page-cache patch.\n");
     }
 
@@ -371,21 +394,33 @@ public final class DirtyCloneActivity extends Activity {
 
     private void updateShizukuStatus() {
         if (ShizukuBridge.isAuthorized()) {
-            statusText.setText("Shizuku authorized\nConnected to Shizuku — ready to root");
-            statusText.setBackgroundColor(0xFF2E7D32);
+            statusText.setText("Shizuku authorized");
+            statusSub.setText("Connected to Shizuku — ready to root");
+            statusCard.setCardBackgroundColor(COL_GREEN);
+            statusText.setTextColor(COL_GREEN_TXT);
+            statusSub.setTextColor(COL_GREEN_TXT);
             installShizukuButton.setVisibility(View.GONE);
         } else if (ShizukuBridge.isBinderAlive()) {
-            statusText.setText("Shizuku running — permission needed");
-            statusText.setBackgroundColor(0xFFFFA000);
+            statusText.setText("Shizuku running");
+            statusSub.setText("Permission needed");
+            statusCard.setCardBackgroundColor(COL_AMBER);
+            statusText.setTextColor(COL_AMBER_TXT);
+            statusSub.setTextColor(COL_AMBER_TXT);
             installShizukuButton.setVisibility(View.GONE);
             ShizukuBridge.requestPermission();
         } else if (isShizukuInstalled()) {
-            statusText.setText("Shizuku installed but not running\nStart Shizuku (ADB / Wireless Debugging)");
-            statusText.setBackgroundColor(0xFFFFA000);
+            statusText.setText("Shizuku installed");
+            statusSub.setText("Not running — start via ADB / Wireless Debugging");
+            statusCard.setCardBackgroundColor(COL_AMBER);
+            statusText.setTextColor(COL_AMBER_TXT);
+            statusSub.setTextColor(COL_AMBER_TXT);
             installShizukuButton.setVisibility(View.GONE);
         } else {
-            statusText.setText("Shizuku not installed\nInstall Shizuku to enable Wireless ADB / shell tools");
-            statusText.setBackgroundColor(0xFF9E9E9E);
+            statusText.setText("Shizuku not installed");
+            statusSub.setText("Install Shizuku to enable Wireless ADB / shell tools");
+            statusCard.setCardBackgroundColor(COL_GRAY);
+            statusText.setTextColor(COL_GRAY_TXT);
+            statusSub.setTextColor(COL_GRAY_TXT);
             installShizukuButton.setVisibility(View.VISIBLE);
         }
     }
@@ -400,41 +435,88 @@ public final class DirtyCloneActivity extends Activity {
         }
     }
 
-    private View makeRow(String title, String subtitle, View.OnClickListener onClick) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(16, 16, 16, 16);
-        TextView tv = new TextView(this);
-        tv.setText(title + (subtitle == null || subtitle.isEmpty() ? "" : "\n" + subtitle));
-        row.addView(tv);
-        row.setOnClickListener(onClick);
-        return row;
+    private MaterialButton makeActionButton(String text, int bgColor, int textColor) {
+        MaterialButton b = new MaterialButton(this);
+        b.setText(text);
+        b.setTextColor(textColor);
+        b.setAllCaps(false);
+        b.setCornerRadius(dp(24));
+        b.setBackgroundTintList(ColorStateList.valueOf(bgColor));
+        return b;
     }
 
-    private MaterialCardView makeInfoCard() {
+    private MaterialCardView makeRowCard(String title, String subtitle, String valueRight, View.OnClickListener onClick) {
         MaterialCardView card = new MaterialCardView(this);
-        LinearLayout ll = new LinearLayout(this);
-        ll.setOrientation(LinearLayout.VERTICAL);
-        ll.setPadding(16, 16, 16, 16);
+        card.setRadius(dp(12));
+        card.setCardBackgroundColor(COL_CARD);
+        card.setCardElevation(dp(1));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
 
-        kernelValue = addInfoRow(ll, "Kernel version", readKernelRelease());
-        exploitValue = addInfoRow(ll, "Exploit", detectKmi(readKernelRelease()) != null ? "Supported" : "Unsupported device");
-        modelValue = addInfoRow(ll, "Device model", Build.MODEL);
-        fingerprintValue = addInfoRow(ll, "System fingerprint", Build.FINGERPRINT);
-        selinuxValue = addInfoRow(ll, "SELinux status", readSelinux());
-        compatValue = addInfoRow(ll, "Compatibility", "Unknown");
+        TextView titleTv = new TextView(this);
+        titleTv.setText(title);
+        titleTv.setTextColor(COL_TEXT);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        titleTv.setTypeface(null, Typeface.BOLD);
 
-        card.addView(ll);
+        LinearLayout textCol = new LinearLayout(this);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.addView(titleTv);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView subTv = new TextView(this);
+            subTv.setText(subtitle);
+            subTv.setTextColor(COL_SUB);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            textCol.addView(subTv);
+        }
+
+        row.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (valueRight != null && !valueRight.isEmpty()) {
+            TextView rightTv = new TextView(this);
+            rightTv.setText(valueRight);
+            rightTv.setTextColor(COL_SUB);
+            rightTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            row.addView(rightTv);
+        }
+
+        TextView chev = new TextView(this);
+        chev.setText("›");
+        chev.setTextColor(0xFF9AA0A6);
+        chev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f);
+        row.addView(chev);
+
+        card.addView(row);
+        card.setClickable(true);
+        card.setOnClickListener(onClick);
         return card;
     }
 
-    private TextView addInfoRow(LinearLayout parent, String label, String value) {
-        TextView tv = new TextView(this);
-        tv.setText(label + "\n" + value);
-        tv.setTextSize(12f);
-        tv.setPadding(0, 8, 0, 8);
-        parent.addView(tv);
-        return tv;
+    private MaterialCardView makeInfoRowCard(String label, String value) {
+        MaterialCardView card = new MaterialCardView(this);
+        card.setRadius(dp(12));
+        card.setCardBackgroundColor(COL_CARD);
+        card.setCardElevation(dp(0));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
+
+        TextView labelTv = new TextView(this);
+        labelTv.setText(label);
+        labelTv.setTextColor(COL_TEXT);
+        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        labelTv.setTypeface(null, Typeface.BOLD);
+        TextView valueTv = new TextView(this);
+        valueTv.setText(value);
+        valueTv.setTextColor(COL_SUB);
+        valueTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        row.addView(labelTv);
+        row.addView(valueTv);
+
+        card.addView(row);
+        return card;
     }
 
     private String readSelinux() {
@@ -489,7 +571,7 @@ public final class DirtyCloneActivity extends Activity {
         for (int i = 0; i < managers.length; i++) {
             if (managers[i].equals(RootConfig.manager)) { checked = i; break; }
         }
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle("Root manager")
                 .setSingleChoiceItems(managers, checked, (d, which) -> {
                     RootConfig.manager = managers[which];
@@ -527,7 +609,7 @@ public final class DirtyCloneActivity extends Activity {
                 RootConfig.softRebootAfter,
                 RootConfig.vendorModprobeFallback
         };
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle("Extras")
                 .setMultiChoiceItems(labels, states, (d, which, isChecked) -> {
                     switch (which) {
@@ -558,7 +640,7 @@ public final class DirtyCloneActivity extends Activity {
                 "   (@dfi_init finit_module in init context).\n" +
                 "6. Temporary root: reboot clears the page-cache patch.\n" +
                 "7. Do not enable KernelSU modules while Magisk is active.";
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle("Manual")
                 .setMessage(manual)
                 .setPositiveButton("OK", null)
@@ -577,52 +659,78 @@ public final class DirtyCloneActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 24, 24, 24);
+        root.setBackgroundColor(COL_BG);
+        root.setPadding(dp(16), dp(16), dp(16), dp(8));
 
-        MaterialCardView statusCard = new MaterialCardView(this);
+        TextView header = new TextView(this);
+        header.setText("Shark CVE-2026-43503");
+        header.setTextColor(COL_TEXT);
+        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f);
+        header.setTypeface(null, Typeface.BOLD);
+        header.setPadding(dp(4), dp(8), dp(4), dp(12));
+        root.addView(header);
+
+        statusCard = new MaterialCardView(this);
+        statusCard.setRadius(dp(16));
+        statusCard.setCardElevation(dp(1));
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setOrientation(LinearLayout.VERTICAL);
+        statusRow.setPadding(dp(20), dp(20), dp(20), dp(20));
         statusText = new TextView(this);
-        statusText.setTextSize(14f);
-        statusText.setPadding(24, 24, 24, 24);
-        statusCard.addView(statusText);
-        root.addView(statusCard);
+        statusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
+        statusText.setTypeface(null, Typeface.BOLD);
+        statusSub = new TextView(this);
+        statusSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        statusRow.addView(statusText);
+        statusRow.addView(statusSub);
+        statusCard.addView(statusRow);
+        root.addView(statusCard, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout actionRow = new LinearLayout(this);
+        actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionRow.setPadding(0, dp(12), 0, dp(12));
 
-        wirelessButton = new Button(this);
-        wirelessButton.setText("Wireless ADB");
+        wirelessButton = makeActionButton("Wireless ADB", COL_PRIMARY, Color.WHITE);
         wirelessButton.setOnClickListener(v -> {
             try {
                 startActivity(new Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS"));
             } catch (Throwable t) { report("wireless settings: " + t + "\n"); }
         });
-        row.addView(wirelessButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        actionRow.addView(wirelessButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        startButton = new Button(this);
-        startButton.setText("One-click root");
+        startButton = makeActionButton("One-click root", COL_PRIMARY, Color.WHITE);
         startButton.setOnClickListener(v -> startExploit());
-        row.addView(startButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        actionRow.addView(startButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        autoRootButton = new Button(this);
-        autoRootButton.setText("AutoRoot only");
+        root.addView(actionRow);
+
+        LinearLayout secRow = new LinearLayout(this);
+        secRow.setOrientation(LinearLayout.HORIZONTAL);
+        secRow.setPadding(0, 0, 0, dp(12));
+
+        autoRootButton = makeActionButton("AutoRoot only", COL_CARD, COL_TEXT);
+        autoRootButton.setStrokeWidth(dp(1));
+        autoRootButton.setStrokeColor(ColorStateList.valueOf(0xFFDADCE0));
         autoRootButton.setOnClickListener(v -> runAutoRoot(false));
-        row.addView(autoRootButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        secRow.addView(autoRootButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        root.addView(row);
+        probeButton = makeActionButton("Check compatibility", COL_CARD, COL_TEXT);
+        probeButton.setStrokeWidth(dp(1));
+        probeButton.setStrokeColor(ColorStateList.valueOf(0xFFDADCE0));
+        probeButton.setOnClickListener(v -> runCompatibilityProbe());
+        secRow.addView(probeButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        installShizukuButton = new Button(this);
-        installShizukuButton.setText("Install Shizuku");
+        root.addView(secRow);
+
+        installShizukuButton = makeActionButton("Install Shizuku", COL_PRIMARY, Color.WHITE);
         installShizukuButton.setVisibility(View.GONE);
         installShizukuButton.setOnClickListener(v -> openShizukuInstall());
         root.addView(installShizukuButton);
 
-        probeButton = new Button(this);
-        probeButton.setText("Check compatibility");
-        probeButton.setOnClickListener(v -> runCompatibilityProbe());
-        root.addView(probeButton);
-
-        Button recoveryButton = new Button(this);
-        recoveryButton.setText("Recovery (disable KSU modules)");
+        recoveryButton = makeActionButton("Recovery (disable KSU modules)", COL_CARD, COL_TEXT);
+        recoveryButton.setStrokeWidth(dp(1));
+        recoveryButton.setStrokeColor(ColorStateList.valueOf(0xFFDADCE0));
         recoveryButton.setOnClickListener(v -> {
             RootConfig.disableKsuModules = true;
             report("Recovery mode: KSU modules will be disabled on next AutoRoot\n");
@@ -638,125 +746,41 @@ public final class DirtyCloneActivity extends Activity {
         aboutContainer = new LinearLayout(this);
         aboutContainer.setOrientation(LinearLayout.VERTICAL);
 
-        homeContainer.addView(makeRow("Root manager", RootConfig.manager, v -> showRootManagerDialog()));
-        homeContainer.addView(makeRow("Extras", "SELinux fallbacks, Approach 4A, pre-stage .ko", v -> showExtrasDialog()));
-        homeContainer.addView(makeRow("Manual", "First steps, features and troubleshooting", v -> showManualDialog()));
-        homeContainer.addView(makeInfoCard());
+        homeContainer.addView(makeRowCard("Root manager", "", RootConfig.manager, v -> showRootManagerDialog()));
+        homeContainer.addView(makeRowCard("Extras", "", "", v -> showExtrasDialog()));
+        homeContainer.addView(makeRowCard("Manual", "First steps, features and troubleshooting", "", v -> showManualDialog()));
+        homeContainer.addView(makeInfoRowCard("Kernel version", readKernelRelease()));
+        homeContainer.addView(makeInfoRowCard("Exploit", detectKmi(readKernelRelease()) != null ? "Supported" : "Unsupported device"));
+        homeContainer.addView(makeInfoRowCard("Device model", Build.MODEL));
+        homeContainer.addView(makeInfoRowCard("System fingerprint", Build.FINGERPRINT));
+        homeContainer.addView(makeInfoRowCard("SELinux status", readSelinux()));
+        homeContainer.addView(makeInfoRowCard("Compatibility", "Unknown"));
 
         output = new TextView(this);
         output.setTextIsSelectable(true);
-        output.setTextSize(11f);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(output);
-        logsContainer.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        output.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        output.setPadding(dp(8), dp(8), dp(8), dp(8));
 
         historyView = new TextView(this);
         historyView.setTextIsSelectable(true);
-        historyView.setTextSize(12f);
-        historyContainer.addView(historyView);
+        historyView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
 
         TextView about = new TextView(this);
         about.setText("DirtyClone\nCVE-2026-43503\nShizuku + KernelSU-Next auto-loader\n");
-        about.setTextSize(12f);
+        about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         aboutContainer.addView(about);
 
+        homeScroll = new ScrollView(this);
+        homeScroll.addView(homeContainer, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        logsScroll = new ScrollView(this);
+        logsScroll.addView(output, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        historyScroll = new ScrollView(this);
+        historyScroll.addView(historyView, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        aboutScroll = new ScrollView(this);
+        aboutScroll.addView(aboutContainer, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+
         LinearLayout contentArea = new LinearLayout(this);
-        contentArea.setOrientation(LinearLayout.VERTICAL);
-        contentArea.addView(homeContainer, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
-        contentArea.addView(logsContainer, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
-        contentArea.addView(historyContainer, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
-        contentArea.addView(aboutContainer, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
-
-        root.addView(contentArea, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        homeContainer.setVisibility(View.VISIBLE);
-        logsContainer.setVisibility(View.GONE);
-        historyContainer.setVisibility(View.GONE);
-        aboutContainer.setVisibility(View.GONE);
-
-        BottomNavigationView nav = new BottomNavigationView(this);
-        nav.getMenu().add(0, 1, 0, "Home");
-        nav.getMenu().add(0, 2, 1, "Logs");
-        nav.getMenu().add(0, 3, 2, "History");
-        nav.getMenu().add(0, 4, 3, "About");
-        nav.setOnItemSelectedListener(item -> {
-            int id = item.getItemId();
-            report("nav click id=" + id + "\n");
-            homeContainer.setVisibility(id == 1 ? View.VISIBLE : View.GONE);
-            logsContainer.setVisibility(id == 2 ? View.VISIBLE : View.GONE);
-            historyContainer.setVisibility(id == 3 ? View.VISIBLE : View.GONE);
-            aboutContainer.setVisibility(id == 4 ? View.VISIBLE : View.GONE);
-            if (id == 3) refreshHistory();
-            return true;
-        });
-        root.addView(nav, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        setContentView(root);
-
-        runConsumed = attemptAlreadyRecordedForThisBoot();
-
-        if (state != null && state.containsKey(STATE_OUTPUT)) {
-            output.setText(state.getString(STATE_OUTPUT, ""));
-            runConsumed |= state.getBoolean(STATE_RUN_CONSUMED, false);
-            startButton.setEnabled(!runConsumed && state.getBoolean(STATE_START_ENABLED, true));
-            restoreButton.setEnabled(state.getBoolean(STATE_RESTORE_ENABLED, false));
-        } else {
-            report("Ready.\n");
-        }
-
-        preStageKsuModule();
-        updateShizukuStatus();
-        updateCompatStatusUI();
-
-        if (getIntent() != null && getIntent().getBooleanExtra("restore", false)) {
-            getIntent().removeExtra("restore");
-            root.post(this::restore);
-        }
-
-        if (RootConfig.compatStatus == 2) {
-            startButton.setEnabled(false);
-            report("Compatibility: patched — One-click root disabled\n");
-        }
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        updateShizukuStatus();
-    }
-
-    @Override protected void onSaveInstanceState(Bundle outState) {
-        outState.putString(STATE_OUTPUT, output == null ? "" : output.getText().toString());
-        outState.putBoolean(STATE_START_ENABLED, startButton == null || startButton.isEnabled());
-        outState.putBoolean(STATE_RESTORE_ENABLED, restoreButton != null && restoreButton.isEnabled());
-        outState.putBoolean(STATE_RUN_CONSUMED, runConsumed);
-        super.onSaveInstanceState(outState);
-    }
-
-    @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        if (intent.getBooleanExtra("restore", false)) {
-            restore();
-        }
-    }
-
-    @Override protected void onDestroy() {
-        releaseExploitWakeLock();
-        Sa previous = heldSa;
-        heldSa = null;
-        if (previous != null) previous.close();
-        super.onDestroy();
-    }
-
-    void report(String message) {
-        Log.i("DirtyClone", message == null ? "" : message);
-        runOnUiThread(() -> output.append(message == null ? "" : message));
-    }
-}
