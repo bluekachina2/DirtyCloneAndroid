@@ -7,12 +7,11 @@ public final class RootConfig {
     public static boolean useDomainSwitch = true;
     public static boolean useApproach4A = true;
     public static boolean preStageKo = true;
-    // New safety/UX toggles
     public static boolean protectPartitions = true;
     public static boolean disableKsuModules = false;
     public static boolean softRebootAfter = false;
+    public static boolean vendorModprobeFallback = true;
     public static boolean launchManagerAfter = true;
-    // Compatibility probe state
-    public static int compatStatus = 0; // 0=unknown, 1=vulnerable, 2=patched, 3=inconclusive
+    public static int compatStatus = 0; // 0=unknown,1=vulnerable,2=patched,3=inconclusive
     private RootConfig() {}
 }
