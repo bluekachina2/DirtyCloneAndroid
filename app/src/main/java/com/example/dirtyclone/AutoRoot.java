@@ -73,14 +73,17 @@ public final class AutoRoot {
 
         List<Map.Entry<File, String>> extracted = extractAssets(context, log, onLog);
 
+        // Pass env flags to script
+        String envPrefix = buildEnvPrefix();
+
         String out;
         if (hasMagisk) {
             pushViaSu(extracted, log, onLog);
-            out = runViaSu("sh /data/local/tmp/ksu_autoload.sh");
+            out = runViaSu(envPrefix + "sh /data/local/tmp/ksu_autoload.sh");
         } else {
             waitForListener(log, onLog);
             pushViaNc(extracted, log, onLog);
-            out = runViaNc("sh /data/local/tmp/ksu_autoload.sh");
+            out = runViaNc(envPrefix + "sh /data/local/tmp/ksu_autoload.sh");
         }
 
         logLine(log, onLog, "--- script output ---");
@@ -114,8 +117,7 @@ public final class AutoRoot {
                 out.contains("Live")
         );
 
-        // --- Approach 4A fallback: JNI @dfi_init finit_module ---
-        if (!success && !hasMagisk && !"unknown".equals(kmi)) {
+        if (!success && !hasMagisk && !"unknown".equals(kmi) && RootConfig.useApproach4A) {
             String koFile = "/data/local/tmp/aarch64_" + kmi + "_kernelsu.ko";
             logLine(log, onLog, "--- Approach 4A: @dfi_init finit_module (" + koFile + ") ---");
             boolean ok4A = false;
@@ -140,6 +142,14 @@ public final class AutoRoot {
         logLine(log, onLog, "=== AutoRoot end ===");
 
         return new Result(phase, kmi, selinuxPath, lateLoadRc, success, log.toString());
+    }
+
+    private static String buildEnvPrefix() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("PROTECT_PARTITIONS=").append(RootConfig.protectPartitions ? 1 : 0).append(" ");
+        sb.append("DISABLE_KSU_MODULES=").append(RootConfig.disableKsuModules ? 1 : 0).append(" ");
+        sb.append("SOFT_REBOOT_AFTER=").append(RootConfig.softRebootAfter ? 1 : 0).append(" ");
+        return sb.toString();
     }
 
     private static void logLine(StringBuilder sb, LogCallback cb, String msg) {
