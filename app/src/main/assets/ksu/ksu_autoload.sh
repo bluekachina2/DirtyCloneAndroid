@@ -1,6 +1,7 @@
 #!/system/bin/sh
-# ksu_autoload.sh — DirtyClone -> KernelSU-Next late-load with SELinux + insmod fallbacks
-# Includes partition protection, module disabling, soft reboot, and dynamic ksud path.
+# ksu_autoload.sh — DirtyClone / CVE-2026-43503 -> KernelSU-Next late-load
+# Supports: SELinux fallbacks, direct insmod, --soft-reboot, vendor_modprobe domain switch,
+# partition protection (BLKROSET), disabling KSU modules, and cleanup.
 
 set -u
 LOG=/data/local/tmp/ksu_autoload.log
@@ -8,10 +9,11 @@ TMP=/data/local/tmp
 KSud="${KSUD_PATH:-$TMP/ksud}"
 MAGISKPOLICY="$TMP/magiskpolicy"
 
-# Extras flags (can be passed as env vars)
+# Extras flags (passed from AutoRoot via env vars)
 PROTECT_PARTITIONS="${PROTECT_PARTITIONS:-1}"
 DISABLE_KSU_MODULES="${DISABLE_KSU_MODULES:-0}"
 SOFT_REBOOT_AFTER="${SOFT_REBOOT_AFTER:-0}"
+VENDOR_MODPROBE_FALLBACK="${VENDOR_MODPROBE_FALLBACK:-1}"
 
 : > "$LOG"
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$LOG"; }
@@ -40,7 +42,17 @@ log "KMI=$KMI KO=$KO"
 [ -x "$KSud" ] || { log "FATAL: $KSud missing/not executable"; exit 11; }
 [ -f "$KO" ]  || { log "FATAL: $KO missing"; exit 12; }
 
-# ---------- Partition protection (BLKROSET via blockdev) ----------
+# ---------- Recovery: disable KSU modules ----------
+if [ "$DISABLE_KSU_MODULES" -eq 1 ]; then
+  log "--- Disabling all KernelSU modules ---"
+  if [ -d /data/adb/modules ]; then
+    for d in /data/adb/modules/*; do
+      [ -d "$d" ] && touch "$d/disable" 2>/dev/null && log "  disabled $(basename "$d")"
+    done
+  fi
+fi
+
+# ---------- Partition protection (BLKROSET) ----------
 if [ "$PROTECT_PARTITIONS" -eq 1 ]; then
   log "--- Partition protection: marking critical partitions read-only ---"
   if command -v blockdev >/dev/null 2>&1; then
@@ -54,16 +66,6 @@ if [ "$PROTECT_PARTITIONS" -eq 1 ]; then
     done
   else
     log "  blockdev not found; skipping partition protection"
-  fi
-fi
-
-# ---------- Disable KSU modules (recovery switch) ----------
-if [ "$DISABLE_KSU_MODULES" -eq 1 ]; then
-  log "--- Disabling all KernelSU modules ---"
-  if [ -d /data/adb/modules ]; then
-    for d in /data/adb/modules/*; do
-      [ -d "$d" ] && touch "$d/disable" 2>/dev/null && log "  disabled $(basename "$d")"
-    done
   fi
 fi
 
@@ -107,10 +109,12 @@ else
   [ -x "$MAGISKPOLICY" ] || log "magiskpolicy not found/executable — skipping Approach 2"
 fi
 
-# ---------- Approach 3: domain switch ----------
+# ---------- Approach 3: domain switch (init / vendor_modprobe) ----------
 if [ "$SELINUX_OK" -ne 1 ]; then
   log "--- Approach 3: domain switch ---"
-  for DOM in "u:r:init:s0" "u:r:vendor_modprobe:s0" "u:r:shell:s0"; do
+  DOMAINS="u:r:init:s0 u:r:vendor_modprobe:s0 u:r:shell:s0"
+  [ "$VENDOR_MODPROBE_FALLBACK" -eq 0 ] && DOMAINS="u:r:init:s0 u:r:shell:s0"
+  for DOM in $DOMAINS; do
     log "trying domain $DOM"
     OUT=$(sh -c "echo '$DOM' > /proc/self/attr/current 2>&1; cat /proc/self/attr/current" 2>&1)
     log "domain switch result: $OUT"
@@ -126,10 +130,13 @@ fi
 
 # ---------- late-load via ksud ----------
 log "--- ksud late-load (KMI=$KMI) ---"
+SOFT_FLAG=""
+[ "$SOFT_REBOOT_AFTER" -eq 1 ] && SOFT_FLAG="--soft-reboot"
+
 if [ "$SELINUX_OK" -eq 2 ]; then
-  sh -c "echo 'u:r:init:s0' > /proc/self/attr/current 2>/dev/null; $KSud late-load --kmi $KMI 2>&1" | tee -a "$LOG"
+  sh -c "echo 'u:r:init:s0' > /proc/self/attr/current 2>/dev/null; $KSud late-load --kmi $KMI $SOFT_FLAG 2>&1" | tee -a "$LOG"
 else
-  "$KSud" late-load --kmi "$KMI" 2>&1 | tee -a "$LOG"
+  "$KSud" late-load --kmi "$KMI" $SOFT_FLAG 2>&1 | tee -a "$LOG"
 fi
 RC=$?
 log "late-load rc=$RC"
@@ -164,11 +171,10 @@ cat /proc/modules 2>/dev/null | grep -i kernelsu | tee -a "$LOG"
 "$KSud" debug info 2>&1 | tee -a "$LOG"
 log "su check: (skipped in late-load mode)"
 
-# ---------- Soft reboot (optional) ----------
-if [ "$SOFT_REBOOT_AFTER" -eq 1 ] && [ "$RC" -eq 0 ]; then
-  log "--- Soft reboot requested: restarting Android services ---"
-  setprop ctl.restart zygote 2>/dev/null || true
-  log "  soft reboot signal sent"
+# ---------- Recovery: clear cached .ko if recovery mode requested ----------
+if [ "$DISABLE_KSU_MODULES" -eq 1 ]; then
+  log "--- Clearing pre-staged kernelsu.ko ---"
+  rm -f /sdcard/Download/shark/kernelsu.ko 2>/dev/null
 fi
 
 log "=== KSU autoload end ==="
