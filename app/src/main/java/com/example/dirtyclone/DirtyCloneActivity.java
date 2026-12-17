@@ -513,7 +513,8 @@ public final class DirtyCloneActivity extends Activity {
                 "Pre-stage kernelsu.ko to /sdcard/Download/shark",
                 "Protect critical partitions (BLKROSET)",
                 "Disable all KSU modules before load",
-                "Soft reboot after late-load"
+                "Soft reboot after late-load",
+                "Vendor modprobe domain fallback"
         };
         final boolean[] states = {
                 RootConfig.useSetenforce,
@@ -523,7 +524,8 @@ public final class DirtyCloneActivity extends Activity {
                 RootConfig.preStageKo,
                 RootConfig.protectPartitions,
                 RootConfig.disableKsuModules,
-                RootConfig.softRebootAfter
+                RootConfig.softRebootAfter,
+                RootConfig.vendorModprobeFallback
         };
         new AlertDialog.Builder(this)
                 .setTitle("Extras")
@@ -537,6 +539,7 @@ public final class DirtyCloneActivity extends Activity {
                         case 5: RootConfig.protectPartitions = isChecked; break;
                         case 6: RootConfig.disableKsuModules = isChecked; break;
                         case 7: RootConfig.softRebootAfter = isChecked; break;
+                        case 8: RootConfig.vendorModprobeFallback = isChecked; break;
                     }
                 })
                 .setPositiveButton("OK", (d, w) -> report("Extras saved\n"))
@@ -618,6 +621,14 @@ public final class DirtyCloneActivity extends Activity {
         probeButton.setOnClickListener(v -> runCompatibilityProbe());
         root.addView(probeButton);
 
+        Button recoveryButton = new Button(this);
+        recoveryButton.setText("Recovery (disable KSU modules)");
+        recoveryButton.setOnClickListener(v -> {
+            RootConfig.disableKsuModules = true;
+            report("Recovery mode: KSU modules will be disabled on next AutoRoot\n");
+        });
+        root.addView(recoveryButton);
+
         homeContainer = new LinearLayout(this);
         homeContainer.setOrientation(LinearLayout.VERTICAL);
         logsContainer = new LinearLayout(this);
@@ -691,6 +702,11 @@ public final class DirtyCloneActivity extends Activity {
         if (getIntent() != null && getIntent().getBooleanExtra("restore", false)) {
             getIntent().removeExtra("restore");
             root.post(this::restore);
+        }
+
+        if (RootConfig.compatStatus == 2) {
+            startButton.setEnabled(false);
+            report("Compatibility: patched — One-click root disabled\n");
         }
     }
 
