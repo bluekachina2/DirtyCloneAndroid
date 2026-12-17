@@ -1,11 +1,17 @@
 #!/system/bin/sh
 # ksu_autoload.sh — DirtyClone -> KernelSU-Next late-load with SELinux + insmod fallbacks
+# Includes partition protection, module disabling, soft reboot, and dynamic ksud path.
 
 set -u
 LOG=/data/local/tmp/ksu_autoload.log
 TMP=/data/local/tmp
-KSud="$TMP/ksud"
+KSud="${KSUD_PATH:-$TMP/ksud}"
 MAGISKPOLICY="$TMP/magiskpolicy"
+
+# Extras flags (can be passed as env vars)
+PROTECT_PARTITIONS="${PROTECT_PARTITIONS:-1}"
+DISABLE_KSU_MODULES="${DISABLE_KSU_MODULES:-0}"
+SOFT_REBOOT_AFTER="${SOFT_REBOOT_AFTER:-0}"
 
 : > "$LOG"
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$LOG"; }
@@ -18,12 +24,14 @@ log "uname: $(uname -r 2>&1)"
 # ---------- KMI detection ----------
 UNAME=$(uname -r 2>/dev/null)
 case "$UNAME" in
-  *6.6*)             KMI="android15-6.6" ;;
-  *6.1*)             KMI="android14-6.1" ;;
-  *6.12*)            KMI="android16-6.12" ;;
-  *6.18*)            KMI="android17-6.18" ;;
-  *5.15*android14*)  KMI="android14-5.15" ;;
-  *5.15*)            KMI="android13-5.15" ;;
+  *5.15*android13*) KMI="android13-5.15" ;;
+  *5.15*android14*) KMI="android14-5.15" ;;
+  *6.1*android14*)  KMI="android14-6.1" ;;
+  *6.6*android16*)  KMI="android16-6.6" ;;
+  *6.6*)            KMI="android15-6.6" ;;
+  *6.12*android16*) KMI="android16-6.12" ;;
+  *6.12*android17*) KMI="android17-6.12" ;;
+  *6.18*android17*) KMI="android17-6.18" ;;
   *) log "FATAL: unsupported kernel: $UNAME"; exit 10 ;;
 esac
 KO="$TMP/aarch64_${KMI}_kernelsu.ko"
@@ -31,6 +39,33 @@ log "KMI=$KMI KO=$KO"
 
 [ -x "$KSud" ] || { log "FATAL: $KSud missing/not executable"; exit 11; }
 [ -f "$KO" ]  || { log "FATAL: $KO missing"; exit 12; }
+
+# ---------- Partition protection (BLKROSET via blockdev) ----------
+if [ "$PROTECT_PARTITIONS" -eq 1 ]; then
+  log "--- Partition protection: marking critical partitions read-only ---"
+  if command -v blockdev >/dev/null 2>&1; then
+    for part in super misc steady; do
+      for dev in /dev/block/by-name/$part /dev/block/platform/*/by-name/$part; do
+        [ -e "$dev" ] && blockdev --setro "$dev" 2>/dev/null && log "  RO: $dev"
+      done
+    done
+    for dev in /dev/block/by-name/*_a /dev/block/by-name/*_b; do
+      [ -e "$dev" ] && blockdev --setro "$dev" 2>/dev/null
+    done
+  else
+    log "  blockdev not found; skipping partition protection"
+  fi
+fi
+
+# ---------- Disable KSU modules (recovery switch) ----------
+if [ "$DISABLE_KSU_MODULES" -eq 1 ]; then
+  log "--- Disabling all KernelSU modules ---"
+  if [ -d /data/adb/modules ]; then
+    for d in /data/adb/modules/*; do
+      [ -d "$d" ] && touch "$d/disable" 2>/dev/null && log "  disabled $(basename "$d")"
+    done
+  fi
+fi
 
 # ---------- Approach 1: diagnose SELinux state ----------
 log "--- Approach 1: diagnose ---"
@@ -127,8 +162,14 @@ fi
 log "--- verify ---"
 cat /proc/modules 2>/dev/null | grep -i kernelsu | tee -a "$LOG"
 "$KSud" debug info 2>&1 | tee -a "$LOG"
-log "su check:"
-"$KSud" debug su 2>&1 | tee -a "$LOG" || true
+log "su check: (skipped in late-load mode)"
+
+# ---------- Soft reboot (optional) ----------
+if [ "$SOFT_REBOOT_AFTER" -eq 1 ] && [ "$RC" -eq 0 ]; then
+  log "--- Soft reboot requested: restarting Android services ---"
+  setprop ctl.restart zygote 2>/dev/null || true
+  log "  soft reboot signal sent"
+fi
 
 log "=== KSU autoload end ==="
 exit 0
