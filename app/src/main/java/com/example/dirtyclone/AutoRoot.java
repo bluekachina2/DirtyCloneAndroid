@@ -73,7 +73,6 @@ public final class AutoRoot {
 
         List<Map.Entry<File, String>> extracted = extractAssets(context, log, onLog);
 
-        // Pass env flags to script
         String envPrefix = buildEnvPrefix();
 
         String out;
@@ -149,6 +148,7 @@ public final class AutoRoot {
         sb.append("PROTECT_PARTITIONS=").append(RootConfig.protectPartitions ? 1 : 0).append(" ");
         sb.append("DISABLE_KSU_MODULES=").append(RootConfig.disableKsuModules ? 1 : 0).append(" ");
         sb.append("SOFT_REBOOT_AFTER=").append(RootConfig.softRebootAfter ? 1 : 0).append(" ");
+        sb.append("VENDOR_MODPROBE_FALLBACK=").append(RootConfig.vendorModprobeFallback ? 1 : 0).append(" ");
         return sb.toString();
     }
 
