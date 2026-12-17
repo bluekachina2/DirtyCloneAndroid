@@ -854,7 +854,7 @@ public final class DirtyCloneActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle outState) {
         outState.putString(STATE_OUTPUT, output == null ? "" : output.getText().toString());
         outState.putBoolean(STATE_START_ENABLED, startButton == null || startButton.isEnabled());
-        outState.putBoolean(STATE_RESTORE_ENABLED, restoreButton != null && restoreButton.isEnabled());
+        outState.putBoolean(STATE_RESTORE_ENABLED, false);
         outState.putBoolean(STATE_RUN_CONSUMED, runConsumed);
         super.onSaveInstanceState(outState);
     }
