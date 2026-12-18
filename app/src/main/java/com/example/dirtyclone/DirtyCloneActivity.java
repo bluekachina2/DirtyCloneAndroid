@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.net.IpSecAlgorithm;
 import android.net.IpSecManager;
 import android.net.IpSecTransform;
@@ -21,11 +22,11 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.dirty.clone.Native;
-import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -43,7 +44,6 @@ import java.net.InetAddress;
 public final class DirtyCloneActivity extends Activity {
     private static final String STATE_OUTPUT = "dirtyclone.output";
     private static final String STATE_START_ENABLED = "dirtyclone.startEnabled";
-    private static final String STATE_RESTORE_ENABLED = "dirtyclone.restoreEnabled";
     private static final String STATE_RUN_CONSUMED = "dirtyclone.runConsumed";
     private static final String PREFS = "dirtyclone.state";
     private static final String PREF_ATTEMPT_BOOT_ID = "attempt.bootId";
@@ -87,6 +87,7 @@ public final class DirtyCloneActivity extends Activity {
     private ScrollView homeScroll, logsScroll, historyScroll, aboutScroll;
     private TextView historyView;
     private TextView kernelValue, exploitValue, modelValue, fingerprintValue, selinuxValue, compatValue;
+    private TextView tabHome, tabLogs, tabHistory, tabAbout;
 
     private volatile Sa heldSa;
     private volatile PowerManager.WakeLock exploitWakeLock;
@@ -159,7 +160,7 @@ public final class DirtyCloneActivity extends Activity {
                 return;
             }
             String assetName = "ksu/aarch64_" + kmi + "_kernelsu.ko";
-            File sdDir = new File("/sdcard/Download/shark");
+            File sdDir = new File(getExternalFilesDir(null), "shark");
             if (!sdDir.exists()) sdDir.mkdirs();
             File dst = new File(sdDir, "kernelsu.ko");
             try (InputStream in = getAssets().open(assetName);
@@ -654,13 +655,40 @@ public final class DirtyCloneActivity extends Activity {
         historyView.setText(sb.toString());
     }
 
+    private TextView makeTab(String text, View.OnClickListener onClick) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(COL_SUB);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(dp(8), dp(10), dp(8), dp(10));
+        tv.setBackgroundColor(Color.TRANSPARENT);
+        tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tv.setOnClickListener(onClick);
+        return tv;
+    }
+
+    private void selectTab(int id) {
+        homeScroll.setVisibility(id == 1 ? View.VISIBLE : View.GONE);
+        logsScroll.setVisibility(id == 2 ? View.VISIBLE : View.GONE);
+        historyScroll.setVisibility(id == 3 ? View.VISIBLE : View.GONE);
+        aboutScroll.setVisibility(id == 4 ? View.VISIBLE : View.GONE);
+        tabHome.setTextColor(id == 1 ? COL_PRIMARY : COL_SUB);
+        tabLogs.setTextColor(id == 2 ? COL_PRIMARY : COL_SUB);
+        tabHistory.setTextColor(id == 3 ? COL_PRIMARY : COL_SUB);
+        tabAbout.setTextColor(id == 4 ? COL_PRIMARY : COL_SUB);
+        if (id == 3) refreshHistory();
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        RelativeLayout root = new RelativeLayout(this);
         root.setBackgroundColor(COL_BG);
-        root.setPadding(dp(16), dp(16), dp(16), dp(8));
+        root.setPadding(dp(16), dp(16), dp(16), 0);
+
+        LinearLayout topAndContent = new LinearLayout(this);
+        topAndContent.setOrientation(LinearLayout.VERTICAL);
 
         TextView header = new TextView(this);
         header.setText("Shark CVE-2026-43503");
@@ -668,7 +696,7 @@ public final class DirtyCloneActivity extends Activity {
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f);
         header.setTypeface(null, Typeface.BOLD);
         header.setPadding(dp(4), dp(8), dp(4), dp(12));
-        root.addView(header);
+        topAndContent.addView(header);
 
         statusCard = new MaterialCardView(this);
         statusCard.setRadius(dp(16));
@@ -684,7 +712,7 @@ public final class DirtyCloneActivity extends Activity {
         statusRow.addView(statusText);
         statusRow.addView(statusSub);
         statusCard.addView(statusRow);
-        root.addView(statusCard, new LinearLayout.LayoutParams(
+        topAndContent.addView(statusCard, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout actionRow = new LinearLayout(this);
@@ -702,8 +730,7 @@ public final class DirtyCloneActivity extends Activity {
         startButton = makeActionButton("One-click root", COL_PRIMARY, Color.WHITE);
         startButton.setOnClickListener(v -> startExploit());
         actionRow.addView(startButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        root.addView(actionRow);
+        topAndContent.addView(actionRow);
 
         LinearLayout secRow = new LinearLayout(this);
         secRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -720,13 +747,12 @@ public final class DirtyCloneActivity extends Activity {
         probeButton.setStrokeColor(ColorStateList.valueOf(0xFFDADCE0));
         probeButton.setOnClickListener(v -> runCompatibilityProbe());
         secRow.addView(probeButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        root.addView(secRow);
+        topAndContent.addView(secRow);
 
         installShizukuButton = makeActionButton("Install Shizuku", COL_PRIMARY, Color.WHITE);
         installShizukuButton.setVisibility(View.GONE);
         installShizukuButton.setOnClickListener(v -> openShizukuInstall());
-        root.addView(installShizukuButton);
+        topAndContent.addView(installShizukuButton);
 
         recoveryButton = makeActionButton("Recovery (disable KSU modules)", COL_CARD, COL_TEXT);
         recoveryButton.setStrokeWidth(dp(1));
@@ -735,7 +761,7 @@ public final class DirtyCloneActivity extends Activity {
             RootConfig.disableKsuModules = true;
             report("Recovery mode: KSU modules will be disabled on next AutoRoot\n");
         });
-        root.addView(recoveryButton);
+        topAndContent.addView(recoveryButton);
 
         homeContainer = new LinearLayout(this);
         homeContainer.setOrientation(LinearLayout.VERTICAL);
@@ -757,15 +783,18 @@ public final class DirtyCloneActivity extends Activity {
         homeContainer.addView(makeInfoRowCard("Compatibility", "Unknown"));
 
         output = new TextView(this);
+        output.setTextColor(COL_TEXT);
         output.setTextIsSelectable(true);
         output.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         output.setPadding(dp(8), dp(8), dp(8), dp(8));
 
         historyView = new TextView(this);
+        historyView.setTextColor(COL_TEXT);
         historyView.setTextIsSelectable(true);
         historyView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
 
         TextView about = new TextView(this);
+        about.setTextColor(COL_TEXT);
         about.setText("DirtyClone\nCVE-2026-43503\nShizuku + KernelSU-Next auto-loader\n");
         about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         aboutContainer.addView(about);
@@ -794,32 +823,40 @@ public final class DirtyCloneActivity extends Activity {
         contentArea.addView(aboutScroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
 
-        root.addView(contentArea, new LinearLayout.LayoutParams(
+        topAndContent.addView(contentArea, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        homeScroll.setVisibility(View.VISIBLE);
-        logsScroll.setVisibility(View.GONE);
-        historyScroll.setVisibility(View.GONE);
-        aboutScroll.setVisibility(View.GONE);
+        LinearLayout tabBar = new LinearLayout(this);
+        tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        tabBar.setBackground(new ColorDrawable(0xFFFFFFFF));
+        tabBar.setElevation(dp(6));
+        tabBar.setPadding(0, dp(4), 0, dp(4));
 
-        BottomNavigationView nav = new BottomNavigationView(this);
-        nav.getMenu().add(0, 1, 0, "Home");
-        nav.getMenu().add(0, 2, 1, "Logs");
-        nav.getMenu().add(0, 3, 2, "History");
-        nav.getMenu().add(0, 4, 3, "About");
-        nav.setOnItemSelectedListener(item -> {
-            int id = item.getItemId();
-            homeScroll.setVisibility(id == 1 ? View.VISIBLE : View.GONE);
-            logsScroll.setVisibility(id == 2 ? View.VISIBLE : View.GONE);
-            historyScroll.setVisibility(id == 3 ? View.VISIBLE : View.GONE);
-            aboutScroll.setVisibility(id == 4 ? View.VISIBLE : View.GONE);
-            if (id == 3) refreshHistory();
-            return true;
-        });
-        root.addView(nav, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        tabHome = makeTab("Home", v -> selectTab(1));
+        tabLogs = makeTab("Logs", v -> selectTab(2));
+        tabHistory = makeTab("History", v -> selectTab(3));
+        tabAbout = makeTab("About", v -> selectTab(4));
+        tabBar.addView(tabHome);
+        tabBar.addView(tabLogs);
+        tabBar.addView(tabHistory);
+        tabBar.addView(tabAbout);
+
+        int tabBarId = View.generateViewId();
+        tabBar.setId(tabBarId);
+
+        RelativeLayout.LayoutParams topLp = new RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.MATCH_PARENT);
+        topLp.addRule(RelativeLayout.ABOVE, tabBarId);
+        root.addView(topAndContent, topLp);
+
+        RelativeLayout.LayoutParams tabLp = new RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+        tabLp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        root.addView(tabBar, tabLp);
 
         setContentView(root);
+
+        selectTab(1);
 
         runConsumed = attemptAlreadyRecordedForThisBoot();
 
@@ -854,7 +891,6 @@ public final class DirtyCloneActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle outState) {
         outState.putString(STATE_OUTPUT, output == null ? "" : output.getText().toString());
         outState.putBoolean(STATE_START_ENABLED, startButton == null || startButton.isEnabled());
-        outState.putBoolean(STATE_RESTORE_ENABLED, false);
         outState.putBoolean(STATE_RUN_CONSUMED, runConsumed);
         super.onSaveInstanceState(outState);
     }
